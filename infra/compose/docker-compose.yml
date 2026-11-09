@@ -90,7 +90,7 @@ services:
         condition: service_healthy
 
   clamav:
-    image: clamav/clamav:1.4.1
+    image: clamav/clamav:1.4.3
     restart: unless-stopped
     profiles: ["clamav"]
     volumes:
