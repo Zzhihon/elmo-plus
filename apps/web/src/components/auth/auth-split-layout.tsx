@@ -13,7 +13,12 @@
  * so a phone still gets the argument — just after the thing it came to do.
  */
 
+import { useRouteContext } from "@tanstack/react-router";
+import type { ClientConfig } from "@workspace/config/types";
+import { cn } from "@workspace/ui/lib/utils";
 import type { ReactNode } from "react";
+import { useGeoCustomerBranding } from "@/components/auth/geo-branding";
+import { GeoWelcomePanel } from "@/components/auth/geo-welcome-panel";
 import { Logo } from "@/components/logo";
 
 interface AuthSplitLayoutProps {
@@ -36,11 +41,15 @@ const COLUMN = "flex items-center justify-center px-6 py-12 sm:px-10 lg:px-12";
 const BAND = "flex w-full flex-col lg:min-h-[39rem]";
 
 export function AuthSplitLayout({ title, subtitle, children, pitch, footer }: AuthSplitLayoutProps) {
+	const geo = useGeoCustomerBranding();
+	const context = useRouteContext({ strict: false }) as { clientConfig?: ClientConfig };
+	const appName = context.clientConfig?.branding?.name;
+
 	return (
-		<div className="grid min-h-svh grid-cols-1 lg:grid-cols-2">
+		<div className={cn("grid min-h-svh grid-cols-1 lg:grid-cols-2", geo && "auth-geo")}>
 			<div className={COLUMN}>
 				<div className={`${BAND} max-w-sm`}>
-					<Logo />
+					{geo ? <GeoLogo name={appName} /> : <Logo />}
 					<div className="flex flex-1 items-center py-10">
 						<div className="w-full">
 							<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
@@ -48,7 +57,7 @@ export function AuthSplitLayout({ title, subtitle, children, pitch, footer }: Au
 							<div className="mt-8">{children}</div>
 						</div>
 					</div>
-					{footer}
+					{geo ? <GeoFooter name={appName} /> : footer}
 				</div>
 			</div>
 
@@ -57,8 +66,35 @@ export function AuthSplitLayout({ title, subtitle, children, pitch, footer }: Au
 					aria-hidden="true"
 					className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,var(--color-border)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-border)_1px,transparent_1px)] [background-size:48px_48px] opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_90%)]"
 				/>
-				<div className={`relative mx-auto ${BAND} max-w-lg`}>{pitch}</div>
+				{geo && (
+					<div
+						aria-hidden="true"
+						className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#DA3704] via-[#DA3704]/60 to-[#0183E4]"
+					/>
+				)}
+				<div className={`relative mx-auto ${BAND} max-w-lg`}>{geo ? <GeoWelcomePanel /> : pitch}</div>
 			</aside>
+		</div>
+	);
+}
+
+function GeoLogo({ name }: { name?: string }) {
+	return (
+		<div className="flex items-center gap-3">
+			<img src="/brand/geonautix-mark.png" alt="" className="size-12 shrink-0" />
+			<div className="leading-tight">
+				<p className="text-xl font-semibold tracking-tight">{name || "GEO 工作台"}</p>
+				<p className="mt-0.5 text-[11px] tracking-wide text-muted-foreground">AI 品牌曝光分析平台</p>
+			</div>
+		</div>
+	);
+}
+
+function GeoFooter({ name }: { name?: string }) {
+	return (
+		<div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
+			<p>{name || "GEO 工作台"}</p>
+			<p>仅限授权账号登录</p>
 		</div>
 	);
 }

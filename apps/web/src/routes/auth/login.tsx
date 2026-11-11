@@ -21,6 +21,7 @@ import { Separator } from "@workspace/ui/components/separator";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
+import { geoText, useGeoCustomerBranding } from "@/components/auth/geo-branding";
 import { SalesFooterLinks, SalesPanel } from "@/components/auth/sales-panel";
 import FullPageCard from "@/components/full-page-card";
 import { LegalConsentNotice } from "@/components/legal-consent-notice";
@@ -207,6 +208,7 @@ export function EmailPasswordLogin({
 	canRegister?: boolean;
 }) {
 	const navigate = useNavigate();
+	const geo = useGeoCustomerBranding();
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState<string | null>(null);
@@ -260,8 +262,12 @@ export function EmailPasswordLogin({
 
 	return (
 		<AuthSplitLayout
-			title="Welcome back"
-			subtitle={isCloud ? "Check in on your AI visibility." : "Sign in to your Elmo instance."}
+			title={geoText(geo, "欢迎回来", "Welcome back")}
+			subtitle={geoText(
+				geo,
+				"登录 GEO 工作台，查看品牌在 AI 回答里的表现。",
+				isCloud ? "Check in on your AI visibility." : "Sign in to your Elmo instance.",
+			)}
 			pitch={<SalesPanel variant={isCloud ? "cloud" : "self-hosted"} source={source} />}
 			footer={<SalesFooterLinks source={source} />}
 		>
@@ -292,11 +298,11 @@ export function EmailPasswordLogin({
 					</Alert>
 				)}
 				<div className="space-y-2">
-					<Label htmlFor="email">Email</Label>
+					<Label htmlFor="email">{geoText(geo, "邮箱", "Email")}</Label>
 					<Input
 						id="email"
 						type="email"
-						placeholder="you@example.com"
+						placeholder={geoText(geo, "请输入邮箱", "you@example.com")}
 						value={email}
 						onChange={(e) => setEmail(e.target.value)}
 						required
@@ -306,7 +312,7 @@ export function EmailPasswordLogin({
 				</div>
 				<div className="space-y-2">
 					<div className="flex items-center justify-between">
-						<Label htmlFor="password">Password</Label>
+						<Label htmlFor="password">{geoText(geo, "密码", "Password")}</Label>
 						{isCloud && (
 							<Link to="/auth/forgot-password" className="text-xs text-primary hover:underline">
 								Forgot password?
@@ -316,7 +322,7 @@ export function EmailPasswordLogin({
 					<Input
 						id="password"
 						type="password"
-						placeholder="Password"
+						placeholder={geoText(geo, "请输入密码", "Password")}
 						value={password}
 						onChange={(e) => setPassword(e.target.value)}
 						required
@@ -325,19 +331,19 @@ export function EmailPasswordLogin({
 				</div>
 				{turnstile.widget}
 				<Button type="submit" className="relative w-full" disabled={loading}>
-					{loading ? "Signing in..." : "Sign In"}
+					{loading ? geoText(geo, "登录中…", "Signing in...") : geoText(geo, "登录", "Sign In")}
 					{lastLoginMethod === "email" && <LastUsedBadge />}
 				</Button>
 			</form>
 			{canRegister && (
 				<p className="text-sm text-muted-foreground pt-4">
-					Don't have an account?{" "}
+					{geoText(geo, "还没有账号？", "Don't have an account?")}{" "}
 					<Link
 						to="/auth/register"
 						search={{ ...(returnTo ? { returnTo } : {}), ...attribution }}
 						className="text-primary hover:underline font-medium"
 					>
-						Create one
+						{geoText(geo, "创建账号", "Create one")}
 					</Link>
 				</p>
 			)}

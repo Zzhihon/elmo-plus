@@ -18,6 +18,7 @@ import { Label } from "@workspace/ui/components/label";
 import { Separator } from "@workspace/ui/components/separator";
 import { useState } from "react";
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
+import { geoText, useGeoCustomerBranding } from "@/components/auth/geo-branding";
 import { SalesFooterLinks, SalesPanel } from "@/components/auth/sales-panel";
 import FullPageCard from "@/components/full-page-card";
 import { LegalConsentNotice } from "@/components/legal-consent-notice";
@@ -74,6 +75,7 @@ export function RegisterForm({
 	hasUsers?: boolean;
 }) {
 	const navigate = useNavigate();
+	const geo = useGeoCustomerBranding();
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
@@ -124,11 +126,13 @@ export function RegisterForm({
 
 	return (
 		<AuthSplitLayout
-			title={isCloud ? "Start tracking your AI visibility" : "Create your admin account"}
+			title={geo ? "创建管理员账号" : isCloud ? "Start tracking your AI visibility" : "Create your admin account"}
 			subtitle={
-				isCloud
-					? `Plans start at $${CLOUD_ENTRY_PRICE_USD}/mo. Cancel any time.`
-					: "This is the owner account for your self-hosted instance."
+				geo
+					? "这个账号用于管理当前 GEO 工作台。"
+					: isCloud
+						? `Plans start at $${CLOUD_ENTRY_PRICE_USD}/mo. Cancel any time.`
+						: "This is the owner account for your self-hosted instance."
 			}
 			pitch={<SalesPanel variant={isCloud ? "cloud" : "self-hosted"} source={source} />}
 			footer={<SalesFooterLinks source={source} />}
@@ -159,11 +163,11 @@ export function RegisterForm({
 					</Alert>
 				)}
 				<div className="space-y-2">
-					<Label htmlFor="name">Name</Label>
+					<Label htmlFor="name">{geoText(geo, "姓名", "Name")}</Label>
 					<Input
 						id="name"
 						type="text"
-						placeholder="Your name"
+						placeholder={geoText(geo, "请输入姓名", "Your name")}
 						value={name}
 						onChange={(e) => setName(e.target.value)}
 						required
@@ -172,11 +176,11 @@ export function RegisterForm({
 					/>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="email">Email</Label>
+					<Label htmlFor="email">{geoText(geo, "邮箱", "Email")}</Label>
 					<Input
 						id="email"
 						type="email"
-						placeholder="you@example.com"
+						placeholder={geoText(geo, "请输入邮箱", "you@example.com")}
 						value={email}
 						onChange={(e) => setEmail(e.target.value)}
 						required
@@ -184,11 +188,11 @@ export function RegisterForm({
 					/>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="password">Password</Label>
+					<Label htmlFor="password">{geoText(geo, "密码", "Password")}</Label>
 					<Input
 						id="password"
 						type="password"
-						placeholder="Create a password"
+						placeholder={geoText(geo, "设置密码", "Create a password")}
 						value={password}
 						onChange={(e) => setPassword(e.target.value)}
 						required
@@ -198,13 +202,13 @@ export function RegisterForm({
 				</div>
 				{turnstile.widget}
 				<Button type="submit" className="w-full" disabled={loading}>
-					{loading ? "Creating account..." : "Create account"}
+					{loading ? geoText(geo, "创建中…", "Creating account...") : geoText(geo, "创建账号", "Create account")}
 				</Button>
 				<LegalConsentNotice action="creating an account" />
 			</form>
 			{hasUsers && (
 				<p className="text-sm text-muted-foreground pt-4">
-					Already have an account?{" "}
+					{geoText(geo, "已有账号？", "Already have an account?")}{" "}
 					<Link
 						to="/auth/login"
 						search={{ ...(returnTo ? { returnTo } : {}), ...attribution }}

@@ -56,6 +56,13 @@ export const ENV_REGISTRY: EnvVarSpec[] = [
 			"Public base URL of the web app. Required in cloud (used for auth, email links, and Stripe redirects); written by `elmo init` for local.",
 	},
 	{
+		name: "AUTH_ADDITIONAL_ORIGINS",
+		scope: "server",
+		requiredBy: "optional",
+		description:
+			"Comma-separated extra HTTPS origins that may sign in to the same instance, when one app is served under several domains.",
+	},
+	{
 		name: "BETTER_AUTH_SECRET",
 		scope: "server",
 		requiredBy: VALIDATED_MODES,

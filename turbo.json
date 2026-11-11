@@ -4,6 +4,7 @@
   "globalEnv": [
     "DATABASE_URL",
     "APP_URL",
+    "AUTH_ADDITIONAL_ORIGINS",
     "BETTER_AUTH_SECRET",
     "AUTH0_DOMAIN",
     "AUTH0_CLIENT_ID",

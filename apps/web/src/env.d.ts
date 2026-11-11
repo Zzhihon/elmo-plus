@@ -46,6 +46,7 @@ declare global {
 			readonly DEPLOYMENT_MODE: string;
 			readonly DATABASE_URL: string;
 			readonly APP_URL?: string;
+			readonly AUTH_ADDITIONAL_ORIGINS?: string;
 			readonly SCRAPE_TARGETS?: string;
 			readonly OPENAI_API_KEY: string;
 			readonly ANTHROPIC_API_KEY: string;

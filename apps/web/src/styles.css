@@ -149,6 +149,14 @@
 	}
 }
 
+/* Customer-branded sign-in: the mark's red drives the primary action and the
+   blue drives focus, only inside auth-geo so the rest of the app is untouched. */
+.auth-geo {
+	--primary: #b62d02;
+	--primary-foreground: #ffffff;
+	--ring: #0183e4;
+}
+
 /* Print styles for reports */
 @media print {
 	@page {

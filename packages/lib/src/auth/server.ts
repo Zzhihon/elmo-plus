@@ -195,6 +195,15 @@ function geoAuthPlugins(sso: CreateAuthOptions["sso"]): BetterAuthPlugin[] {
 	];
 }
 
+function trustedOrigins(appUrl: string, localOrigin: string | undefined, extra: CreateAuthOptions["trustedOrigins"]) {
+	const origins = [...(extra ?? [])];
+	for (const candidate of [appUrl, localOrigin, ...(process.env.AUTH_ADDITIONAL_ORIGINS?.split(",") ?? [])]) {
+		const origin = candidate?.trim().replace(/\/$/, "");
+		if (origin && !origins.includes(origin)) origins.push(origin);
+	}
+	return origins;
+}
+
 export function createAuth(options?: CreateAuthOptions) {
 	const appUrl = process.env.APP_URL || process.env.VITE_APP_URL;
 	if (!appUrl) {
@@ -208,13 +217,7 @@ export function createAuth(options?: CreateAuthOptions) {
 	const origin = baseURL.replace(/\/$/, "");
 	const resource = mcpResource(origin);
 
-	const origins = options?.trustedOrigins ?? [];
-	if (!origins.includes(appUrl)) {
-		origins.push(appUrl);
-	}
-	if (localOrigin && !origins.includes(localOrigin)) {
-		origins.push(localOrigin);
-	}
+	const origins = trustedOrigins(appUrl, localOrigin, options?.trustedOrigins);
 
 	return betterAuth({
 		database: drizzleAdapter(db, {
