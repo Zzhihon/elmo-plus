@@ -150,7 +150,11 @@ for (const row of pending) {
 
 const totals = { created: 0, skipped: 0, failedRecorded: 0, errors: [] };
 for (let i = 0; i < current.length; i += CHUNK) {
-	const result = await client.call("geo_import_browser_observations", { planKey, rows: current.slice(i, i + CHUNK) });
+	// Two identical screenshots upload to the same ref, and the server counts refs, not files.
+	const chunk = current
+		.slice(i, i + CHUNK)
+		.map((row) => (row.evidenceRefs ? { ...row, evidenceRefs: [...new Set(row.evidenceRefs)] } : row));
+	const result = await client.call("geo_import_browser_observations", { planKey, rows: chunk });
 	totals.created += result.created ?? 0;
 	totals.skipped += result.skipped ?? 0;
 	totals.failedRecorded += result.failedRecorded ?? 0;

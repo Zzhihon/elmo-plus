@@ -7,6 +7,8 @@ import { latestRows, planWeek, readRows, resultsDirArg, validateRow } from "./li
 const dir = resultsDirArg(process.argv.slice(2));
 const planKey = basename(dir);
 const week = planWeek(planKey);
+// Mirrors the server's per-row limit on evidence refs.
+const MAX_EVIDENCE_FILES = 10;
 const errors = [];
 const warnings = [];
 const report = (list, line, runKey, field, message) => list.push({ line, runKey, field, message });
@@ -55,6 +57,9 @@ for (const { line, row, parseError } of entries) {
 		for (const shot of row.evidence ?? []) {
 			if (!existsSync(join(dir, shot))) report(errors, line, runKey, "evidence", `${shot} not found`);
 		}
+	}
+	if ((row.evidence?.length ?? 0) > MAX_EVIDENCE_FILES) {
+		report(warnings, line, runKey, "evidence", `more than ${MAX_EVIDENCE_FILES} screenshots; the import rejects the row unless some are identical`);
 	}
 	if (row.evidenceRefs?.length && row.evidenceRefs.length !== row.evidence?.length) {
 		report(warnings, line, runKey, "evidenceRefs", "count differs from evidence; sync will re-upload");
