@@ -22,13 +22,41 @@ import { useTypewriter } from "./use-typewriter";
 
 const MARK_CLASS = {
 	OWN: "rounded-sm bg-[#DBEAFE] px-0.5 font-medium text-[#03538E]",
-	COMPETITOR: "rounded-sm bg-amber-100 px-0.5 font-medium text-amber-900",
+	COMPETITOR:
+		"rounded-sm bg-amber-100/90 px-0.5 font-medium text-amber-900 underline decoration-amber-500/80 decoration-dashed underline-offset-2",
 } as const;
 
-function AnswerText({ text, segments, shown }: { text: string; segments: AnswerSegment[]; shown: number }) {
+function markTitle(segment: AnswerSegment, ownBrandName: string): string | undefined {
+	if (segment.kind === "OWN") {
+		return `我方品牌：${segment.entityName ?? ownBrandName}`;
+	}
+	if (segment.kind === "COMPETITOR") {
+		return segment.entityName ? `竞品：${segment.entityName}` : "已监控竞品";
+	}
+	return undefined;
+}
+
+function AnswerText({
+	text,
+	segments,
+	shown,
+	ownBrandName,
+}: {
+	text: string;
+	segments: AnswerSegment[];
+	shown: number;
+	ownBrandName: string;
+}) {
 	const markRanges = segments.flatMap((segment) =>
 		segment.kind && segment.start < shown
-			? [{ start: segment.start, end: Math.min(segment.end, shown), className: MARK_CLASS[segment.kind] }]
+			? [
+					{
+						start: segment.start,
+						end: Math.min(segment.end, shown),
+						className: MARK_CLASS[segment.kind],
+						title: markTitle(segment, ownBrandName),
+					},
+				]
 			: [],
 	);
 	return <ResponseMarkdown markRanges={markRanges}>{text.slice(0, shown)}</ResponseMarkdown>;
@@ -37,15 +65,18 @@ function AnswerText({ text, segments, shown }: { text: string; segments: AnswerS
 function TypedAnswerBubble({
 	answerText,
 	segments,
+	ownBrandName,
 	animate,
 	compact,
 }: {
 	answerText: string;
 	segments: AnswerSegment[];
+	ownBrandName: string | null;
 	animate: boolean;
 	compact: boolean;
 }) {
 	const { shown, done, showAll } = useTypewriter(answerText.length, animate);
+	const hasHighlights = segments.some((segment) => segment.kind !== null);
 	return (
 		<div
 			className={cn(
@@ -54,7 +85,16 @@ function TypedAnswerBubble({
 			)}
 			aria-busy={!done}
 		>
-			<AnswerText text={answerText} segments={segments} shown={shown} />
+			<div
+				className={cn(
+					"mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2",
+					compact && "sticky top-0 z-10 -mx-4 -mt-3 bg-white/95 px-4 pt-2.5 backdrop-blur-xs",
+				)}
+			>
+				<HighlightLegend ownBrandName={ownBrandName} />
+				{hasHighlights && <span className="text-[11px] text-slate-400">悬停高亮查看品牌归属</span>}
+			</div>
+			<AnswerText text={answerText} segments={segments} shown={shown} ownBrandName={ownBrandName ?? "我方品牌"} />
 			{!done && (
 				<Button variant="link" size="sm" className="mt-1 h-auto px-0" onClick={showAll}>
 					显示全部
@@ -64,16 +104,16 @@ function TypedAnswerBubble({
 	);
 }
 
-export function HighlightLegend() {
+export function HighlightLegend({ ownBrandName, className }: { ownBrandName?: string | null; className?: string }) {
 	return (
-		<div className="flex items-center gap-3 text-xs text-slate-600">
-			<span className="flex items-center gap-1.5">
-				<span className="size-2.5 rounded-sm border border-[#93C5FD] bg-[#DBEAFE]" />
-				你的品牌
+		<div className={cn("flex flex-wrap items-center gap-2 text-xs text-slate-600", className)}>
+			<span className="inline-flex items-center gap-1">
+				<span className={cn(MARK_CLASS.OWN, "px-1.5 py-0.5 text-[11px] leading-none")}>
+					{ownBrandName ? `${ownBrandName}（我方）` : "我方品牌"}
+				</span>
 			</span>
-			<span className="flex items-center gap-1.5">
-				<span className="size-2.5 rounded-sm border border-amber-300 bg-amber-100" />
-				竞品
+			<span className="inline-flex items-center gap-1">
+				<span className={cn(MARK_CLASS.COMPETITOR, "px-1.5 py-0.5 text-[11px] leading-none")}>已监控竞品</span>
 			</span>
 		</div>
 	);
@@ -352,6 +392,7 @@ export function ChatTranscript({
 					key={replayNonce}
 					answerText={answer.answerText}
 					segments={answer.segments}
+					ownBrandName={answer.ownBrandName}
 					animate={typingEnabled}
 					compact={compact}
 				/>

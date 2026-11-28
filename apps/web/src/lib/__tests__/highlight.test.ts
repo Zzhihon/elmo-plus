@@ -96,12 +96,35 @@ describe("rehypeMarkRange", () => {
 
 	it("splits a text node that is partly inside the range", () => {
 		const tree = markRange(16, 24, root(p(text("Hello world", 10, 21))));
-		expect(tree.children?.[0].children).toEqual([text("Hello "), passage("world")]);
+		expect(tree.children?.[0].children).toEqual([text("Hello ", 10, 16), passage("world")]);
 	});
 
 	it("keeps the plain text on both sides of a range inside one node", () => {
 		const tree = markRange(14, 19, root(p(text("Try Acme Pro today", 10, 28))));
-		expect(tree.children?.[0].children).toEqual([text("Try "), passage("Acme "), text("Pro today")]);
+		expect(tree.children?.[0].children).toEqual([text("Try ", 10, 14), passage("Acme "), text("Pro today", 19, 28)]);
+	});
+
+	it("marks multiple non-overlapping ranges within the same text node", () => {
+		const line = "Try Acme Corp (Acme) and Globex today";
+		const tree = root(p(text(line, 0, line.length)));
+		const ranges = [
+			{ start: 4, end: 13, className: "competitor", title: "Competitor: Acme" },
+			{ start: 15, end: 19, className: "competitor", title: "Competitor: Acme" },
+			{ start: 25, end: 31, className: "competitor", title: "Competitor: Globex" },
+		];
+		for (const range of ranges) {
+			rehypeMarkRange(range)()(tree);
+		}
+		const children = tree.children?.[0].children ?? [];
+		const marks = children.filter((node) => node.tagName === "mark");
+		expect(marks.map((node) => node.children?.[0]?.value)).toEqual(["Acme Corp", "Acme", "Globex"]);
+		expect(marks.map((node) => node.properties?.title)).toEqual([
+			"Competitor: Acme",
+			"Competitor: Acme",
+			"Competitor: Globex",
+		]);
+		const rebuilt = children.map((node) => (node.tagName === "mark" ? node.children?.[0]?.value : node.value)).join("");
+		expect(rebuilt).toBe(line);
 	});
 
 	it("marks a whole node that falls inside the range", () => {

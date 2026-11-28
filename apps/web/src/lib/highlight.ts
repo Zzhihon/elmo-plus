@@ -63,6 +63,7 @@ export interface MarkRange {
 	start: number;
 	end: number;
 	className: string;
+	title?: string;
 }
 
 /**
@@ -82,6 +83,14 @@ export function rehypeMarkRange(range: MarkRange) {
 	return () => visit;
 }
 
+function positionedText(value: string, start: number, end: number): PositionedNode {
+	return {
+		type: "text",
+		value,
+		position: { start: { offset: start }, end: { offset: end } },
+	};
+}
+
 function markTextNode(node: PositionedNode, range: MarkRange): HastNode[] {
 	const value = node.value ?? "";
 	const start = node.position?.start.offset;
@@ -91,15 +100,19 @@ function markTextNode(node: PositionedNode, range: MarkRange): HastNode[] {
 		({
 			type: "element",
 			tagName: "mark",
-			properties: { className: [range.className], dataPassage: true },
+			properties: {
+				className: [range.className],
+				dataPassage: true,
+				...(range.title ? { title: range.title } : {}),
+			},
 			children: [{ type: "text", value: text }],
 		}) as HastNode;
 	if (value.length !== end - start) return [mark(value)];
 	const from = Math.max(range.start, start) - start;
 	const to = Math.min(range.end, end) - start;
 	return [
-		...(from > 0 ? [{ type: "text", value: value.slice(0, from) }] : []),
+		...(from > 0 ? [positionedText(value.slice(0, from), start, start + from)] : []),
 		mark(value.slice(from, to)),
-		...(to < value.length ? [{ type: "text", value: value.slice(to) }] : []),
+		...(to < value.length ? [positionedText(value.slice(to), start + to, end)] : []),
 	];
 }

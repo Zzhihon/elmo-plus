@@ -96,7 +96,7 @@ function Signals({ signals }: { signals: NonNullable<ReviewEvaluation["signals"]
 
 const SPAN_TONE: Record<GeoEvidenceSpanKind, "danger" | "warning" | "info"> = {
 	BRAND: "info",
-	COMPETITOR: "info",
+	COMPETITOR: "warning",
 	RECOMMENDATION: "info",
 	NEGATIVE: "danger",
 	RANK: "info",

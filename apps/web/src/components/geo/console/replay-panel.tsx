@@ -14,7 +14,7 @@ import { useGeoOrganization } from "@/components/geo/sampling/use-geo-organizati
 import { GeoEmptyState } from "@/components/geo/shell/empty-state";
 import { getReplayAnswerFn, listConsoleQuestionsFn, listReplaySamplesFn } from "@/server/geo/console";
 import type { ConsoleQuestion, ConsoleQuestionCoverage, ConsoleSampleSummary } from "@/server/geo/console-core";
-import { ChatTranscript, HighlightLegend } from "./chat-transcript";
+import { ChatTranscript } from "./chat-transcript";
 import { channelLabel, consoleKeys } from "./labels";
 
 export type ReplayStatusFilter = "all" | "mentioned" | "missed";
@@ -299,9 +299,6 @@ function SampleViewer({
 						各平台并排对比
 					</Button>
 				)}
-				<div className="ml-auto">
-					<HighlightLegend />
-				</div>
 			</div>
 
 			{selection.compare ? (

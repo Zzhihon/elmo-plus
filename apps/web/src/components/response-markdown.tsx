@@ -20,8 +20,12 @@ const urlTransform: UrlTransform = (url, key, node) => {
 };
 
 const components: Components = {
-	mark: ({ className, children, node }) => (
-		<mark className={className ?? HIGHLIGHT_CLASS} data-passage={node?.properties?.dataPassage ? "" : undefined}>
+	mark: ({ className, title, children, node }) => (
+		<mark
+			className={className ?? HIGHLIGHT_CLASS}
+			title={title}
+			data-passage={node?.properties?.dataPassage ? "" : undefined}
+		>
 			{children}
 		</mark>
 	),

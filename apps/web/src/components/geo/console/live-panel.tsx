@@ -14,7 +14,7 @@ import { formatDateTime, formatDuration } from "@/components/geo/sampling/format
 import { GeoEmptyState } from "@/components/geo/shell/empty-state";
 import { askLiveQuestionFn, getLiveSetupFn, listConsoleQuestionsFn, listRecentLiveRunsFn } from "@/server/geo/console";
 import type { LiveQuota, LiveRunView, LiveTargetOption } from "@/server/geo/console-live-core";
-import { ChatTranscript, HighlightLegend } from "./chat-transcript";
+import { ChatTranscript } from "./chat-transcript";
 import { channelLabel, consoleKeys } from "./labels";
 
 const MAX_PLATFORMS = 4;
@@ -341,10 +341,7 @@ export function LivePanel({ organizationId, canAsk }: { organizationId: string; 
 
 			{latest.length > 0 && (
 				<div className="flex flex-col gap-3">
-					<div className="flex items-center justify-between gap-2">
-						<h3 className="text-sm font-medium">刚才的回答</h3>
-						<HighlightLegend />
-					</div>
+					<h3 className="text-sm font-medium">刚才的回答</h3>
 					<div className="grid gap-4 lg:grid-cols-2">
 						{latest.map((run) => (
 							<RunResult key={run.id} run={run} animate />
