@@ -1,15 +1,22 @@
 import { GEO_PLATFORM_LABELS, type GeoPlatform, type GeoSurfaceMode } from "@workspace/geo-domain";
 import type { ConsoleOutcome } from "@/server/geo/console-core";
 
-const MODE_LABELS: Record<GeoSurfaceMode, string> = {
+export const SURFACE_MODE_LABELS: Record<GeoSurfaceMode, string> = {
 	LIVE_SURFACE: "真实产品端",
-	BROWSER_AGENT: "浏览器模拟用户",
-	MODEL_API: "模型 API",
+	BROWSER_AGENT: "浏览器实测",
 	MANUAL_EVIDENCE: "人工记录",
+	MODEL_API: "模型接口（API）",
+};
+
+export const SURFACE_MODE_BADGE_CLASS: Record<GeoSurfaceMode, string> = {
+	LIVE_SURFACE: "border-[#B9DDFB] bg-[#EBF5FF] text-[#03538E]",
+	BROWSER_AGENT: "border-[#B9DDFB] bg-[#EBF5FF] text-[#03538E]",
+	MANUAL_EVIDENCE: "border-slate-200 bg-slate-100 text-slate-700",
+	MODEL_API: "border-amber-200 bg-amber-50 text-amber-800",
 };
 
 export function channelLabel(platform: GeoPlatform, surfaceMode: GeoSurfaceMode): string {
-	return `${GEO_PLATFORM_LABELS[platform]} · ${MODE_LABELS[surfaceMode]}`;
+	return `${GEO_PLATFORM_LABELS[platform]} · ${SURFACE_MODE_LABELS[surfaceMode]}`;
 }
 
 const RECOMMENDATION_WORDS = {

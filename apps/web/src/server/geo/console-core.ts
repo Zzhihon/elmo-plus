@@ -4,10 +4,12 @@ import {
 	type GeoCitationOwner,
 	type GeoDictionarySnapshot,
 	GeoError,
+	type GeoObservationEvidencePointer,
 	type GeoPlatform,
 	type GeoPrincipal,
 	type GeoRecommendation,
 	type GeoSurfaceMode,
+	observationEvidenceOwnership,
 } from "@workspace/geo-domain";
 import {
 	type AnswerSegment,
@@ -21,6 +23,7 @@ import { db } from "@workspace/lib/db/db";
 import {
 	geoBuyerRoles,
 	geoEvaluations,
+	geoEvidenceUploads,
 	geoObservationCitations,
 	geoObservations,
 	geoPromptSetItems,
@@ -28,7 +31,23 @@ import {
 	geoPrompts,
 } from "@workspace/lib/db/schema";
 import { buildDictionarySnapshot } from "@workspace/lib/geo/dictionary";
-import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+
+export type ConsoleQuestionCoverageStatus = "MENTIONED" | "COMPETITOR_ONLY" | "NOT_MENTIONED" | "NO_SAMPLE";
+
+export interface ConsoleQuestionCoverage {
+	evaluatedPlatforms: number;
+	mentionedPlatforms: number;
+	competitorPlatforms: number;
+	status: ConsoleQuestionCoverageStatus;
+}
+
+export interface ConsoleQuestionCoverageRow {
+	platform: GeoPlatform;
+	sampledAt: Date | string;
+	brandMentioned: boolean;
+	competitorHits: readonly { mentioned: boolean }[];
+}
 
 export interface ConsoleQuestion {
 	promptId: string;
@@ -36,6 +55,13 @@ export interface ConsoleQuestion {
 	buyerRoleTitle: string | null;
 	priority: string;
 	tier: string;
+	coverage: ConsoleQuestionCoverage;
+}
+
+export interface ConsoleEvidence {
+	kind: "image" | "file" | "url" | "none";
+	contentType: string | null;
+	externalUrl: string | null;
 }
 
 export interface ConsoleQuestionSet {
@@ -85,6 +111,63 @@ export interface ConsoleAnswer {
 	outcome: ConsoleOutcome;
 	citations: ConsoleCitation[];
 	ownBrandName: string | null;
+	evidence: ConsoleEvidence;
+}
+
+const IMAGE_KEY_EXTENSION = /\.(png|jpe?g|webp|gif)$/i;
+
+function timestampOf(value: Date | string): number {
+	return value instanceof Date ? value.getTime() : new Date(value).getTime();
+}
+
+export function summarizeQuestionCoverage(rows: readonly ConsoleQuestionCoverageRow[]): ConsoleQuestionCoverage {
+	const latestByPlatform = new Map<GeoPlatform, { at: number; row: ConsoleQuestionCoverageRow }>();
+	for (const row of rows) {
+		const at = timestampOf(row.sampledAt);
+		const existing = latestByPlatform.get(row.platform);
+		if (!existing || at > existing.at) {
+			latestByPlatform.set(row.platform, { at, row });
+		}
+	}
+	const evaluatedPlatforms = latestByPlatform.size;
+	if (evaluatedPlatforms === 0) {
+		return { evaluatedPlatforms: 0, mentionedPlatforms: 0, competitorPlatforms: 0, status: "NO_SAMPLE" };
+	}
+	let mentionedPlatforms = 0;
+	let competitorPlatforms = 0;
+	for (const { row } of latestByPlatform.values()) {
+		if (row.brandMentioned) mentionedPlatforms++;
+		if (row.competitorHits.some((hit) => hit.mentioned)) competitorPlatforms++;
+	}
+	const status: ConsoleQuestionCoverageStatus =
+		mentionedPlatforms > 0 ? "MENTIONED" : competitorPlatforms > 0 ? "COMPETITOR_ONLY" : "NOT_MENTIONED";
+	return { evaluatedPlatforms, mentionedPlatforms, competitorPlatforms, status };
+}
+
+export function classifyConsoleEvidence(
+	pointer: GeoObservationEvidencePointer,
+	uploadContentType?: string | null,
+): ConsoleEvidence {
+	const ownership = observationEvidenceOwnership(pointer);
+	if (ownership === "UPLOAD" && pointer.importBatchId && pointer.evidenceUri) {
+		if (!uploadContentType) return { kind: "none", contentType: null, externalUrl: null };
+		return {
+			kind: uploadContentType.startsWith("image/") ? "image" : "file",
+			contentType: uploadContentType,
+			externalUrl: null,
+		};
+	}
+	if (ownership === "RUN" && pointer.evidenceUri) {
+		return {
+			kind: IMAGE_KEY_EXTENSION.test(pointer.evidenceUri) ? "image" : "file",
+			contentType: null,
+			externalUrl: null,
+		};
+	}
+	if (pointer.evidenceUri && /^https?:\/\//i.test(pointer.evidenceUri)) {
+		return { kind: "url", contentType: null, externalUrl: pointer.evidenceUri };
+	}
+	return { kind: "none", contentType: null, externalUrl: null };
 }
 
 export async function loadCurrentDictionary(organizationId: string): Promise<GeoDictionarySnapshot> {
@@ -118,6 +201,41 @@ export async function listConsoleQuestions(principal: GeoPrincipal): Promise<Con
 		.from(geoPromptSetItems)
 		.where(eq(geoPromptSetItems.setId, set.id))
 		.orderBy(asc(geoPromptSetItems.createdAt));
+
+	const promptIds = items.map((item) => item.promptId);
+	const coverageRows =
+		promptIds.length > 0
+			? await db
+					.selectDistinctOn([geoObservations.promptId, geoObservations.platform], {
+						promptId: geoObservations.promptId,
+						platform: geoObservations.platform,
+						sampledAt: geoObservations.sampledAt,
+						brandMentioned: geoEvaluations.brandMentioned,
+						competitorHits: geoEvaluations.competitorHits,
+					})
+					.from(geoObservations)
+					.innerJoin(
+						geoEvaluations,
+						and(eq(geoEvaluations.observationId, geoObservations.id), eq(geoEvaluations.isCurrent, true)),
+					)
+					.where(
+						and(
+							eq(geoObservations.organizationId, principal.organizationId),
+							inArray(geoObservations.promptId, promptIds),
+							eq(geoObservations.status, "VALID"),
+							isNotNull(geoObservations.responseText),
+						),
+					)
+					.orderBy(geoObservations.promptId, geoObservations.platform, desc(geoObservations.sampledAt))
+			: [];
+
+	const rowsByPrompt = new Map<string, ConsoleQuestionCoverageRow[]>();
+	for (const row of coverageRows) {
+		const list = rowsByPrompt.get(row.promptId);
+		if (list) list.push(row);
+		else rowsByPrompt.set(row.promptId, [row]);
+	}
+
 	return {
 		set,
 		ownBrandName,
@@ -128,6 +246,7 @@ export async function listConsoleQuestions(principal: GeoPrincipal): Promise<Con
 				buyerRoleTitle: item.labels.buyerRoleTitle ?? null,
 				priority: item.labels.priority ?? "P2",
 				tier: item.labels.tier ?? "CORE",
+				coverage: summarizeQuestionCoverage(rowsByPrompt.get(item.promptId) ?? []),
 			}))
 			.sort((a, b) => a.priority.localeCompare(b.priority)),
 	};
@@ -211,6 +330,10 @@ export async function getReplayAnswer(principal: GeoPrincipal, observationId: st
 		.select({
 			observation: {
 				id: o.id,
+				organizationId: o.organizationId,
+				runId: o.runId,
+				importBatchId: o.importBatchId,
+				evidenceUri: o.evidenceUri,
 				promptId: o.promptId,
 				questionText: o.questionText,
 				platform: o.platform,
@@ -232,8 +355,9 @@ export async function getReplayAnswer(principal: GeoPrincipal, observationId: st
 		throw new GeoError("NOT_FOUND", "这次采样没有拿到完整回答，无法回放");
 	}
 	const answer = observation.responseText;
+	const ownership = observationEvidenceOwnership(observation);
 
-	const [citationRows, [evaluation], dictionary] = await Promise.all([
+	const [citationRows, [evaluation], dictionary, uploadRows] = await Promise.all([
 		db
 			.select({
 				ordinal: geoObservationCitations.ordinal,
@@ -253,6 +377,19 @@ export async function getReplayAnswer(principal: GeoPrincipal, observationId: st
 			.from(geoEvaluations)
 			.where(and(eq(geoEvaluations.observationId, observation.id), eq(geoEvaluations.isCurrent, true))),
 		loadCurrentDictionary(principal.organizationId),
+		ownership === "UPLOAD" && observation.importBatchId && observation.evidenceUri
+			? db
+					.select({ contentType: geoEvidenceUploads.contentType })
+					.from(geoEvidenceUploads)
+					.where(
+						and(
+							eq(geoEvidenceUploads.organizationId, observation.organizationId),
+							eq(geoEvidenceUploads.objectKey, observation.evidenceUri),
+							eq(geoEvidenceUploads.importBatchId, observation.importBatchId),
+						),
+					)
+					.limit(1)
+			: Promise.resolve([]),
 	]);
 
 	// A reviewed evaluation is the official reading of this answer; the rules only fill in until one exists.
@@ -280,5 +417,6 @@ export async function getReplayAnswer(principal: GeoPrincipal, observationId: st
 		outcome,
 		citations: consoleCitations(citationRows, dictionary),
 		ownBrandName: ownBrandNameOf(dictionary),
+		evidence: classifyConsoleEvidence(observation, uploadRows[0]?.contentType ?? null),
 	};
 }

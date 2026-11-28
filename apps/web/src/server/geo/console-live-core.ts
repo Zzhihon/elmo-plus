@@ -274,7 +274,7 @@ async function capture(
 type SimulationRow = typeof geoSimulationRuns.$inferSelect;
 
 function toView(row: SimulationRow, dictionary: Awaited<ReturnType<typeof loadCurrentDictionary>>): LiveRunView {
-	const answer =
+	const answer: ConsoleAnswer | null =
 		row.status === "SUCCEEDED" && row.answerText
 			? (() => {
 					const citations = row.citations.map((citation, index) => ({ ordinal: index + 1, ...citation }));
@@ -293,6 +293,7 @@ function toView(row: SimulationRow, dictionary: Awaited<ReturnType<typeof loadCu
 						outcome: ruleOutcome(row.answerText, dictionary, citations),
 						citations: consoleCitations(citations, dictionary),
 						ownBrandName: ownBrandNameOf(dictionary),
+						evidence: { kind: "none", contentType: null, externalUrl: null },
 					};
 				})()
 			: null;

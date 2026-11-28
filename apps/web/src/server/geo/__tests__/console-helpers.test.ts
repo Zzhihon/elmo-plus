@@ -1,0 +1,241 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@workspace/lib/db/db", () => ({ db: {} }));
+
+const { classifyConsoleEvidence, summarizeQuestionCoverage } = await import("../console-core");
+
+const HASH = "a".repeat(64);
+
+describe("summarizeQuestionCoverage", () => {
+	it("returns NO_SAMPLE when no evaluated observations exist", () => {
+		expect(summarizeQuestionCoverage([])).toEqual({
+			evaluatedPlatforms: 0,
+			mentionedPlatforms: 0,
+			competitorPlatforms: 0,
+			status: "NO_SAMPLE",
+		});
+	});
+
+	it("returns MENTIONED when at least one platform mentions our brand", () => {
+		const coverage = summarizeQuestionCoverage([
+			{
+				platform: "doubao",
+				sampledAt: "2026-11-25T10:00:00.000Z",
+				brandMentioned: true,
+				competitorHits: [{ mentioned: true }],
+			},
+			{
+				platform: "deepseek",
+				sampledAt: "2026-11-25T09:00:00.000Z",
+				brandMentioned: false,
+				competitorHits: [{ mentioned: true }],
+			},
+			{
+				platform: "qwen",
+				sampledAt: "2026-11-25T08:00:00.000Z",
+				brandMentioned: false,
+				competitorHits: [{ mentioned: false }],
+			},
+		]);
+		expect(coverage).toEqual({
+			evaluatedPlatforms: 3,
+			mentionedPlatforms: 1,
+			competitorPlatforms: 2,
+			status: "MENTIONED",
+		});
+	});
+
+	it("returns COMPETITOR_ONLY when only competitors are mentioned", () => {
+		const coverage = summarizeQuestionCoverage([
+			{
+				platform: "doubao",
+				sampledAt: "2026-11-25T10:00:00.000Z",
+				brandMentioned: false,
+				competitorHits: [{ mentioned: true }],
+			},
+			{
+				platform: "yuanbao",
+				sampledAt: "2026-11-25T10:00:00.000Z",
+				brandMentioned: false,
+				competitorHits: [],
+			},
+		]);
+		expect(coverage).toEqual({
+			evaluatedPlatforms: 2,
+			mentionedPlatforms: 0,
+			competitorPlatforms: 1,
+			status: "COMPETITOR_ONLY",
+		});
+	});
+
+	it("returns NOT_MENTIONED when evaluated platforms mention neither brand nor competitors", () => {
+		const coverage = summarizeQuestionCoverage([
+			{
+				platform: "doubao",
+				sampledAt: "2026-11-25T10:00:00.000Z",
+				brandMentioned: false,
+				competitorHits: [{ mentioned: false }],
+			},
+		]);
+		expect(coverage).toEqual({
+			evaluatedPlatforms: 1,
+			mentionedPlatforms: 0,
+			competitorPlatforms: 0,
+			status: "NOT_MENTIONED",
+		});
+	});
+
+	it("keeps only the newest sample per platform regardless of input order", () => {
+		const coverage = summarizeQuestionCoverage([
+			{
+				platform: "doubao",
+				sampledAt: "2026-11-20T10:00:00.000Z",
+				brandMentioned: true,
+				competitorHits: [],
+			},
+			{
+				platform: "doubao",
+				sampledAt: "2026-11-25T10:00:00.000Z",
+				brandMentioned: false,
+				competitorHits: [{ mentioned: true }],
+			},
+			{
+				platform: "doubao",
+				sampledAt: "2026-11-22T10:00:00.000Z",
+				brandMentioned: true,
+				competitorHits: [],
+			},
+		]);
+		expect(coverage).toEqual({
+			evaluatedPlatforms: 1,
+			mentionedPlatforms: 0,
+			competitorPlatforms: 1,
+			status: "COMPETITOR_ONLY",
+		});
+	});
+});
+
+describe("classifyConsoleEvidence", () => {
+	it("classifies uploaded image files by upload content type", () => {
+		expect(
+			classifyConsoleEvidence(
+				{
+					organizationId: "org-1",
+					runId: null,
+					importBatchId: "batch-1",
+					evidenceUri: `geo/org-1/evidence/${HASH}.png`,
+				},
+				"image/png",
+			),
+		).toEqual({
+			kind: "image",
+			contentType: "image/png",
+			externalUrl: null,
+		});
+	});
+
+	it("classifies uploaded non-image files as file", () => {
+		expect(
+			classifyConsoleEvidence(
+				{
+					organizationId: "org-1",
+					runId: null,
+					importBatchId: "batch-1",
+					evidenceUri: `geo/org-1/evidence/${HASH}.pdf`,
+				},
+				"application/pdf",
+			),
+		).toEqual({
+			kind: "file",
+			contentType: "application/pdf",
+			externalUrl: null,
+		});
+	});
+
+	it("returns none when an uploaded pointer has no matching upload record", () => {
+		expect(
+			classifyConsoleEvidence(
+				{
+					organizationId: "org-1",
+					runId: null,
+					importBatchId: "batch-1",
+					evidenceUri: `geo/org-1/evidence/${HASH}.png`,
+				},
+				null,
+			),
+		).toEqual({
+			kind: "none",
+			contentType: null,
+			externalUrl: null,
+		});
+	});
+
+	it("classifies run-owned screenshots by image extension and other run artifacts as file", () => {
+		expect(
+			classifyConsoleEvidence({
+				organizationId: "org-1",
+				runId: "run-1",
+				importBatchId: null,
+				evidenceUri: "geo/org-1/observations/run-1/capture.WEBP",
+			}),
+		).toEqual({
+			kind: "image",
+			contentType: null,
+			externalUrl: null,
+		});
+
+		expect(
+			classifyConsoleEvidence({
+				organizationId: "org-1",
+				runId: "run-1",
+				importBatchId: null,
+				evidenceUri: "geo/org-1/observations/run-1/raw.json",
+			}),
+		).toEqual({
+			kind: "file",
+			contentType: null,
+			externalUrl: null,
+		});
+	});
+
+	it("classifies external http/https links as url and everything else as none", () => {
+		expect(
+			classifyConsoleEvidence({
+				organizationId: "org-1",
+				runId: null,
+				importBatchId: null,
+				evidenceUri: "https://example.com/proof.png",
+			}),
+		).toEqual({
+			kind: "url",
+			contentType: null,
+			externalUrl: "https://example.com/proof.png",
+		});
+
+		expect(
+			classifyConsoleEvidence({
+				organizationId: "org-1",
+				runId: null,
+				importBatchId: null,
+				evidenceUri: "人工截图备注",
+			}),
+		).toEqual({
+			kind: "none",
+			contentType: null,
+			externalUrl: null,
+		});
+
+		expect(
+			classifyConsoleEvidence({
+				organizationId: "org-1",
+				runId: null,
+				importBatchId: null,
+				evidenceUri: null,
+			}),
+		).toEqual({
+			kind: "none",
+			contentType: null,
+			externalUrl: null,
+		});
+	});
+});
