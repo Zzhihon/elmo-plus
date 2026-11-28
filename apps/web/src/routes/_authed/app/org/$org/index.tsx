@@ -2,10 +2,14 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import BrandOnboarding from "@/components/brand-onboarding";
 import { needsSetup } from "@/lib/organizations/tree";
 import type { OrganizationSummary } from "@/lib/organizations/types";
+import { isGeoCustomerConfig } from "@/lib/route-head";
 import { getOnboardingPlatformStateFn, type OnboardingPlatformState } from "@/server/platform-picks";
 
 export const Route = createFileRoute("/_authed/app/org/$org/")({
 	beforeLoad: ({ context }) => {
+		if (isGeoCustomerConfig(context.clientConfig)) {
+			throw redirect({ to: "/app/org/$org/geo/dashboard", params: { org: context.organization.slug }, replace: true });
+		}
 		if (!needsSetup(context.organization)) {
 			throw redirect({ to: "/app/org/$org/settings", params: { org: context.organization.slug } });
 		}

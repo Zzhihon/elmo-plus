@@ -28,7 +28,7 @@ import { LegalConsentNotice } from "@/components/legal-consent-notice";
 import { CAPTCHA_FAILED_MESSAGE, CaptchaError, isCaptchaRejection, useTurnstile } from "@/hooks/use-turnstile";
 import { type AttributionParams, attributionParams } from "@/lib/attribution";
 import { safeReturnTo } from "@/lib/return-to";
-import { buildTitle, getAppName } from "@/lib/route-head";
+import { buildTitle, getAppName, isGeoCustomerConfig } from "@/lib/route-head";
 
 /**
  * When the OAuth plugin sent the browser here mid-flow, handing the signed query
@@ -56,10 +56,14 @@ export const Route = createFileRoute("/auth/login")({
 	validateSearch: (search: Record<string, unknown>): LoginSearch => search,
 	head: ({ match }) => {
 		const appName = getAppName(match);
+		const geo = isGeoCustomerConfig(match.context?.clientConfig);
 		return {
 			meta: [
-				{ title: buildTitle("Sign in", { appName }) },
-				{ name: "description", content: "Sign in to your account." },
+				{ title: buildTitle(geo ? "登录" : "Sign in", { appName }) },
+				{
+					name: "description",
+					content: geo ? "登录 GEO 工作台，查看品牌在 AI 回答里的表现。" : "Sign in to your account.",
+				},
 			],
 		};
 	},

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryRouteForVisitor } from "@/lib/entry-route";
+import { defaultGeoWorkspaceOrg, entryRouteForVisitor } from "@/lib/entry-route";
 
 describe("entryRouteForVisitor", () => {
 	it("opens cloud on sign-up, whether or not the instance has accounts", () => {
@@ -22,5 +22,26 @@ describe("entryRouteForVisitor", () => {
 
 	it("leaves the home page up when the deployment config has not loaded", () => {
 		expect(entryRouteForVisitor(undefined)).toBeNull();
+	});
+});
+
+describe("defaultGeoWorkspaceOrg", () => {
+	const single = [{ slug: "default" }];
+
+	it("picks the sole organization in a single-tenant local GEO instance", () => {
+		expect(defaultGeoWorkspaceOrg({ mode: "local", geoWorkspaceEnabled: true }, single)).toEqual({ slug: "default" });
+	});
+
+	it("stays on the picker when there are zero or multiple organizations", () => {
+		expect(defaultGeoWorkspaceOrg({ mode: "local", geoWorkspaceEnabled: true }, [])).toBeNull();
+		expect(
+			defaultGeoWorkspaceOrg({ mode: "local", geoWorkspaceEnabled: true }, [{ slug: "a" }, { slug: "b" }]),
+		).toBeNull();
+	});
+
+	it("does not redirect outside local GEO deployments", () => {
+		expect(defaultGeoWorkspaceOrg({ mode: "local", geoWorkspaceEnabled: false }, single)).toBeNull();
+		expect(defaultGeoWorkspaceOrg({ mode: "cloud", geoWorkspaceEnabled: true }, single)).toBeNull();
+		expect(defaultGeoWorkspaceOrg(undefined, single)).toBeNull();
 	});
 });
