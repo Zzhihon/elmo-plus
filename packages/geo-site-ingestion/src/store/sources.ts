@@ -2,7 +2,7 @@ import { GeoError, type GeoPrincipal, geoSystemPrincipal } from "@workspace/geo-
 import type { DbConnection } from "@workspace/lib/db/db-connection";
 import { geoSiteProfileVersions, geoSiteSources } from "@workspace/lib/db/schema";
 import { geoAuditHash, writeGeoAudit } from "@workspace/lib/geo/audit";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import { URL_REFUSAL_LABELS } from "../net/url-policy";
 import { defaultSiteProfile, type SiteOpWindow, type SiteProfile, safeParseSiteProfile } from "../profile";
@@ -251,9 +251,35 @@ export interface BootstrapSitesResult {
 }
 
 /**
- * The `sites` section of the bootstrap file. Matching is by base URL, so running
- * it again changes nothing; a source is only rewritten when the file carries a
- * newer profile version or different settings.
+ * Returns the http:// twin of a default-port https:// base URL so upgrading a site to
+ * HTTPS updates the existing source in place instead of creating a duplicate source.
+ */
+export function httpUpgradeCandidateOf(baseUrl: string): string | null {
+	try {
+		const parsed = new URL(baseUrl);
+		if (parsed.protocol !== "https:" || parsed.port) return null;
+		parsed.protocol = "http:";
+		return parsed.toString();
+	} catch {
+		return null;
+	}
+}
+
+export function findBootstrapSourceMatch<T extends { baseUrl: string }>(
+	existing: readonly T[],
+	targetBaseUrl: string,
+): T | null {
+	const exact = existing.find((row) => row.baseUrl === targetBaseUrl);
+	if (exact) return exact;
+	const httpTwin = httpUpgradeCandidateOf(targetBaseUrl);
+	if (!httpTwin) return null;
+	return existing.find((row) => row.baseUrl === httpTwin) ?? null;
+}
+
+/**
+ * The `sites` section of the bootstrap file. Matching is by base URL (also matching an
+ * existing http:// source when upgrading to https:// on the same host and path), so
+ * running it again changes nothing and HTTPS upgrades update the existing source in place.
  */
 export async function applyGeoBootstrapSites(
 	db: DbConnection,
@@ -266,11 +292,13 @@ export async function applyGeoBootstrapSites(
 	for (const entry of entries) {
 		const config = checkedConfig(parseSourceConfig(entry));
 		await db.transaction(async (tx) => {
-			const [existing] = await tx
+			const httpTwin = httpUpgradeCandidateOf(config.baseUrl);
+			const candidates = httpTwin ? [config.baseUrl, httpTwin] : [config.baseUrl];
+			const matches = await tx
 				.select()
 				.from(geoSiteSources)
-				.where(and(eq(geoSiteSources.organizationId, organizationId), eq(geoSiteSources.baseUrl, config.baseUrl)))
-				.limit(1);
+				.where(and(eq(geoSiteSources.organizationId, organizationId), inArray(geoSiteSources.baseUrl, candidates)));
+			const existing = findBootstrapSourceMatch(matches, config.baseUrl);
 			if (!existing) {
 				await createSiteSource(tx, principal, config);
 				result.created++;
