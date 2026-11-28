@@ -43,6 +43,7 @@ import {
 	SidebarMenuItem,
 	useSidebar,
 } from "@workspace/ui/components/sidebar";
+import { useGeoCustomerBranding } from "@/components/auth/geo-branding";
 import { DemoModePill } from "@/components/demo-mode-pill";
 import { Logo } from "@/components/logo";
 import { NavAppInfo } from "@/components/nav-app-info";
@@ -157,25 +158,55 @@ function geoGroup(organization: OrganizationSummary): NavGroup {
 	};
 }
 
-function geoOperationsGroup(organization: OrganizationSummary): NavGroup {
+function geoOperationsGroups(organization: OrganizationSummary): NavGroup[] {
 	const params = orgLinkParams(organization);
-	return {
-		label: "运营后台",
-		items: [
-			{ title: "总览", link: { to: "/app/org/$org/geo/overview", params }, icon: IconChartBar },
-			{ title: "品牌与竞品", link: { to: "/app/org/$org/geo/brands", params }, icon: IconBuildings },
-			{ title: "问法库", link: { to: "/app/org/$org/geo/questions", params }, icon: IconListDetails },
-			{ title: "采样中心", link: { to: "/app/org/$org/geo/sampling", params }, icon: IconRadar },
-			{ title: "证据库", link: { to: "/app/org/$org/geo/observations", params }, icon: IconFileSearch },
-			{ title: "诊断分析", link: { to: "/app/org/$org/geo/insights", params }, icon: IconChartBar },
-			{ title: "可信知识", link: { to: "/app/org/$org/geo/knowledge", params }, icon: IconShieldCheck },
-			{ title: "优化工单", link: { to: "/app/org/$org/geo/tasks", params }, icon: IconChecklist },
-			{ title: "官网来源", link: { to: "/app/org/$org/geo/sources", params }, icon: IconWorld },
-			{ title: "官网页面", link: { to: "/app/org/$org/geo/site-pages", params }, icon: IconDatabaseSearch },
-			{ title: "站点审计", link: { to: "/app/org/$org/geo/site-audit", params }, icon: IconSitemap },
-			{ title: "工作台设置", link: { to: "/app/org/$org/geo/settings", params }, icon: IconSettings },
-		],
-	};
+	return [
+		{
+			label: "监控与诊断",
+			sectionHeader: "运营后台 · 内部视图",
+			collapsible: true,
+			defaultOpen: false,
+			storageKey: "geo-nav-ops-monitoring",
+			items: [
+				{ title: "运营总览", link: { to: "/app/org/$org/geo/overview", params }, icon: IconChartBar },
+				{ title: "采样中心", link: { to: "/app/org/$org/geo/sampling", params }, icon: IconRadar },
+				{ title: "证据库", link: { to: "/app/org/$org/geo/observations", params }, icon: IconFileSearch },
+				{ title: "诊断分析", link: { to: "/app/org/$org/geo/insights", params }, icon: IconChartBar },
+			],
+		},
+		{
+			label: "监测资产",
+			collapsible: true,
+			defaultOpen: false,
+			storageKey: "geo-nav-ops-assets",
+			items: [
+				{ title: "品牌词典", link: { to: "/app/org/$org/geo/brands", params }, icon: IconBuildings },
+				{ title: "问法版本库", link: { to: "/app/org/$org/geo/questions", params }, icon: IconListDetails },
+			],
+		},
+		{
+			label: "官网与知识",
+			collapsible: true,
+			defaultOpen: false,
+			storageKey: "geo-nav-ops-site",
+			items: [
+				{ title: "官网来源", link: { to: "/app/org/$org/geo/sources", params }, icon: IconWorld },
+				{ title: "官网页面", link: { to: "/app/org/$org/geo/site-pages", params }, icon: IconDatabaseSearch },
+				{ title: "站点审计", link: { to: "/app/org/$org/geo/site-audit", params }, icon: IconSitemap },
+				{ title: "可信知识", link: { to: "/app/org/$org/geo/knowledge", params }, icon: IconShieldCheck },
+			],
+		},
+		{
+			label: "执行与系统",
+			collapsible: true,
+			defaultOpen: false,
+			storageKey: "geo-nav-ops-execution",
+			items: [
+				{ title: "优化工单", link: { to: "/app/org/$org/geo/tasks", params }, icon: IconChecklist },
+				{ title: "工作台设置", link: { to: "/app/org/$org/geo/settings", params }, icon: IconSettings },
+			],
+		},
+	];
 }
 
 /** The way in from the rest of the app, without the whole workspace's navigation beside a brand's. */
@@ -194,7 +225,7 @@ function geoEntryGroup(organization: OrganizationSummary): NavGroup {
 
 function geoGroups(section: ShellScope["section"], organization: OrganizationSummary, staff: boolean): NavGroup[] {
 	if (section === "geo")
-		return staff ? [geoGroup(organization), geoOperationsGroup(organization)] : [geoGroup(organization)];
+		return staff ? [geoGroup(organization), ...geoOperationsGroups(organization)] : [geoGroup(organization)];
 	if (section === "brand" || section === "organization") return [geoEntryGroup(organization)];
 	return [];
 }
@@ -209,17 +240,67 @@ function sectionGroups(
 	return [];
 }
 
+function SidebarBrandHeader({
+	section,
+	organization,
+	useGeoBrand,
+	showDemoPill,
+	onNavigate,
+}: {
+	section: ShellScope["section"];
+	organization?: OrganizationSummary;
+	useGeoBrand: boolean;
+	showDemoPill: boolean;
+	onNavigate: () => void;
+}) {
+	const brandmark = (
+		<>
+			<Logo geo={useGeoBrand} showSubtitle={useGeoBrand} iconClassName={useGeoBrand ? undefined : "!size-5"} />
+			{showDemoPill && (
+				<div className="ml-auto group-data-[collapsible=icon]:hidden">
+					<DemoModePill />
+				</div>
+			)}
+		</>
+	);
+
+	// On a gate page the mark still says whose product this is, but it leads nowhere — /app would redirect right back here.
+	if (section === "account") {
+		return <div className="flex items-center gap-2 p-2">{brandmark}</div>;
+	}
+
+	if (section === "geo" && organization) {
+		return (
+			<SidebarMenuButton
+				size="lg"
+				render={<Link to="/app/org/$org/geo/dashboard" params={orgLinkParams(organization)} onClick={onNavigate} />}
+			>
+				{brandmark}
+			</SidebarMenuButton>
+		);
+	}
+
+	return (
+		<SidebarMenuButton size="lg" render={<Link to="/app" onClick={onNavigate} />}>
+			{brandmark}
+		</SidebarMenuButton>
+	);
+}
+
 export function AppSidebar({ section, organization, brand }: AppSidebarProps) {
 	const { setOpenMobile } = useSidebar();
 	const { isAdmin, hasReportAccess } = useViewer();
 	const features = useDeploymentFeatures();
 	const { clientConfig } = useLooseRouteContext();
+	const geoCustomer = useGeoCustomerBranding();
 	const mode = clientConfig?.mode;
 	const geoEnabled = clientConfig?.geoWorkspaceEnabled ?? false;
+	const isGeoSection = section === "geo";
+	const useGeoBrand = isGeoSection || geoCustomer;
 	const geoViewer = useQuery({
 		queryKey: ["geo-viewer", organization?.id],
 		queryFn: () => getGeoViewerFn({ data: { organizationId: organization?.id ?? "" } }),
-		enabled: Boolean(organization) && geoEnabled && section === "geo",
+		enabled: Boolean(organization) && geoEnabled && isGeoSection,
 		staleTime: 60_000,
 	});
 	const geoStaff = geoViewer.data?.roles.some((role) => role !== "viewer") ?? false;
@@ -235,29 +316,19 @@ export function AppSidebar({ section, organization, brand }: AppSidebarProps) {
 		...(organization && geoEnabled ? geoGroups(section, organization, geoStaff) : []),
 		...(section === "admin" && adminItems.length > 0 ? [{ label: "Admin", items: adminItems }] : []),
 	];
-	const brandmark = (
-		<>
-			<Logo iconClassName="!size-5" />
-			<div className="ml-auto group-data-[collapsible=icon]:hidden">
-				<DemoModePill />
-			</div>
-		</>
-	);
 
 	return (
 		<Sidebar variant="inset">
 			<SidebarHeader>
 				<SidebarMenu>
 					<SidebarMenuItem>
-						{/* On a gate page the mark still says whose product this is, but it
-						    leads nowhere — /app would redirect right back here. */}
-						{section === "account" ? (
-							<div className="flex items-center gap-2 p-2">{brandmark}</div>
-						) : (
-							<SidebarMenuButton size="lg" render={<Link to="/app" onClick={() => setOpenMobile(false)} />}>
-								{brandmark}
-							</SidebarMenuButton>
-						)}
+						<SidebarBrandHeader
+							section={section}
+							organization={organization}
+							useGeoBrand={useGeoBrand}
+							showDemoPill={Boolean(features?.readOnly)}
+							onNavigate={() => setOpenMobile(false)}
+						/>
 					</SidebarMenuItem>
 				</SidebarMenu>
 			</SidebarHeader>
@@ -265,7 +336,11 @@ export function AppSidebar({ section, organization, brand }: AppSidebarProps) {
 				<NavMain groups={groups} />
 			</SidebarContent>
 			<SidebarFooter>
-				<NavUser showOrganizations={section !== "account"} adminItems={section === "admin" ? [] : adminItems} />
+				<NavUser
+					showOrganizations={section !== "account"}
+					adminItems={section === "admin" ? [] : adminItems}
+					chinese={useGeoBrand}
+				/>
 				<NavAppInfo />
 			</SidebarFooter>
 		</Sidebar>

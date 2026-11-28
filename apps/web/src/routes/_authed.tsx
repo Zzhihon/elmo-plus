@@ -70,7 +70,7 @@ function Shell() {
 	if (!scope) return <Outlet />;
 
 	return (
-		<AppShell sidebar={<AppSidebar {...scope} />} header={<SiteHeader />}>
+		<AppShell isGeo={scope.section === "geo"} sidebar={<AppSidebar {...scope} />} header={<SiteHeader />}>
 			{scope.section === "account" ? (
 				<div className="flex flex-1 flex-col">
 					<Outlet />

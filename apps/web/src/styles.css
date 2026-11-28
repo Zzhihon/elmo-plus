@@ -157,6 +157,58 @@
 	--ring: #0183e4;
 }
 
+/* Scoped visual tokens for the GEO workspace so non-GEO Elmo pages remain untouched. */
+.geo-workspace {
+	--font-sans:
+		"Inter", "Geist", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+	--background: #f6f8fb;
+	--card: #ffffff;
+	--primary: #0183e4;
+	--primary-foreground: #ffffff;
+	--ring: #0183e4;
+	--border: #e2e8f0;
+	--input: #cbd5e1;
+	--muted: #eef2f7;
+	--muted-foreground: #64748b;
+	--accent: #ebf5ff;
+	--accent-foreground: #03538e;
+	--sidebar: #ffffff;
+	--sidebar-border: #e2e8f0;
+	--sidebar-accent: #ebf5ff;
+	--sidebar-accent-foreground: #03538e;
+	--sidebar-primary: #0183e4;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-ring: #0183e4;
+	font-family: var(--font-sans);
+}
+
+.geo-workspace [data-slot="card"] {
+	background-color: var(--card);
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.geo-workspace [data-slot="sidebar-menu-button"][data-active="true"] {
+	position: relative;
+	background-color: #ebf5ff;
+	color: #03538e;
+	font-weight: 500;
+}
+
+.geo-workspace [data-slot="sidebar-menu-button"][data-active="true"]::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 5px;
+	bottom: 5px;
+	width: 3px;
+	border-radius: 0 9999px 9999px 0;
+	background-color: #0183e4;
+}
+
+.geo-workspace [data-collapsible="icon"] [data-slot="sidebar-menu-button"][data-active="true"]::before {
+	display: none;
+}
+
 /* Print styles for reports */
 @media print {
 	@page {

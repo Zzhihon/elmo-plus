@@ -22,6 +22,7 @@ import { initClarity } from "@/lib/clarity";
 import { rootConfigQuery } from "@/lib/config/queries";
 import { initCrisp } from "@/lib/crisp";
 import { initAnalytics } from "@/lib/posthog";
+import { getAppName, isGeoCustomerConfig } from "@/lib/route-head";
 import type { PublicClientConfig } from "@/server/config";
 import appCss from "../styles.css?url";
 
@@ -43,43 +44,91 @@ interface RouterContext {
 // rest of the app's URLs name customers' organizations and brands.
 const CLOUD_AD_PAGE_VIEW_PATHS = new Set(["/auth/register", "/choose-plan"]);
 
+const GEO_FAVICON = "/brand/geonautix-mark.png";
+const GEO_THEME_COLOR = "#0183e4";
+
+function resolveIconLinks(hasCustomIcon: boolean, customIcon: string | undefined, geoCustomer: boolean) {
+	if (hasCustomIcon && customIcon) {
+		return [
+			{ rel: "icon", type: "image/png", href: customIcon },
+			{ rel: "apple-touch-icon", href: customIcon },
+		];
+	}
+	if (geoCustomer) {
+		return [
+			{ rel: "icon", type: "image/png", href: GEO_FAVICON },
+			{ rel: "apple-touch-icon", href: GEO_FAVICON },
+		];
+	}
+	// Icons live under /icons/ (not the root) so browsers' default
+	// probes for /favicon.ico and /apple-touch-icon.png 404 on
+	// whitelabel deployments instead of picking up Elmo assets.
+	return [
+		{ rel: "icon", type: "image/svg+xml", href: "/icons/elmo-icon.svg" },
+		{ rel: "icon", type: "image/png", sizes: "96x96", href: "/icons/elmo-icon-96.png" },
+		{ rel: "icon", type: "image/x-icon", href: "/icons/favicon.ico" },
+		{ rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+	];
+}
+
+function resolveOgLogo(icon: string | undefined, appUrl: string | undefined): string | undefined {
+	if (!icon) return undefined;
+	if (icon.startsWith("http")) return icon;
+	return appUrl ? `${appUrl}${icon}` : undefined;
+}
+
+function resolveHeadCopy(appName: string, geoCustomer: boolean) {
+	if (geoCustomer) {
+		return {
+			title: `${appName} · AI 品牌可见度工作台`,
+			description: "面向企业的 AI 时代品牌可见度监测与可信知识运营平台。",
+			locale: "zh_CN",
+		};
+	}
+	return {
+		title: `${appName} - AI Search Optimization`,
+		description: "Track and optimize your brand's visibility across AI models.",
+		locale: "en_US",
+	};
+}
+
+function resolveThemeColor(hasCustomIcon: boolean, geoCustomer: boolean): string {
+	if (hasCustomIcon) return "#000000";
+	return geoCustomer ? GEO_THEME_COLOR : ELMO_THEME_COLOR;
+}
+
 export const Route = createRootRouteWithContext<RouterContext>()({
 	notFoundComponent: NotFoundPage,
 	beforeLoad: ({ context }) => context.queryClient.ensureQueryData(rootConfigQuery),
 	head: ({ match }) => {
-		const branding = match.context?.clientConfig?.branding;
-		const analytics = match.context?.clientConfig?.analytics;
-		const scripts = [];
-		if (analytics?.plausibleDomain) {
-			scripts.push({
-				src: "/api/plausible/js/script",
-				defer: true,
-				"data-domain": analytics.plausibleDomain,
-				"data-api": "/api/plausible/event",
-			});
-		}
+		const clientConfig = match.context?.clientConfig;
+		const branding = clientConfig?.branding;
+		const analytics = clientConfig?.analytics;
+		const geoCustomer = isGeoCustomerConfig(clientConfig);
+		const scripts = analytics?.plausibleDomain
+			? [
+					{
+						src: "/api/plausible/js/script",
+						defer: true,
+						"data-domain": analytics.plausibleDomain,
+						"data-api": "/api/plausible/event",
+					},
+				]
+			: [];
 
 		const hasCustomIcon = Boolean(branding?.icon && branding.icon !== DEFAULT_APP_ICON);
-		const appName = branding?.name || "Elmo";
-		const themeColor = hasCustomIcon ? "#000000" : ELMO_THEME_COLOR;
-		const appUrl = branding?.url ? branding.url.replace(/\/$/, "") : undefined;
+		const appName = getAppName(match);
+		const themeColor = resolveThemeColor(hasCustomIcon, geoCustomer);
+		const appUrl = branding?.url?.replace(/\/$/, "");
+		const { title, description, locale } = resolveHeadCopy(appName, geoCustomer);
 
-		const title = `${appName} - AI Search Optimization`;
-		const description = "Track and optimize your brand's visibility across AI models.";
 		// Don't pass `title` to /api/og — the renderer already shows the brand
 		// (Elmo logo or whitelabel icon + name), so a "Brand - AI Search Optimization"
-		// title would render redundantly. Pages that override og:image can supply
-		// a page-specific title via the query param.
-		const ogImageParams = new URLSearchParams({ description });
-		const ogImagePath = `/api/og?${ogImageParams.toString()}`;
+		// title would render redundantly.
+		const ogImagePath = `/api/og?${new URLSearchParams({ description }).toString()}`;
 		const ogImage = appUrl ? `${appUrl}${ogImagePath}` : ogImagePath;
-		// og:logo is non-standard but used by some unfurlers (LinkedIn). Falls back
-		// to the absolute branding icon URL when available.
-		const ogLogo = (() => {
-			if (!branding?.icon) return undefined;
-			if (branding.icon.startsWith("http")) return branding.icon;
-			return appUrl ? `${appUrl}${branding.icon}` : undefined;
-		})();
+		const iconForOg = hasCustomIcon ? branding?.icon : geoCustomer ? GEO_FAVICON : branding?.icon;
+		const ogLogo = resolveOgLogo(iconForOg, appUrl);
 
 		return {
 			meta: [
@@ -90,7 +139,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 				{ name: "theme-color", content: themeColor },
 				{ name: "apple-mobile-web-app-title", content: appName },
 				{ property: "og:site_name", content: appName },
-				{ property: "og:locale", content: "en_US" },
+				{ property: "og:locale", content: locale },
 				{ property: "og:title", content: title },
 				{ property: "og:description", content: description },
 				{ property: "og:image", content: ogImage },
@@ -105,9 +154,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 				{ name: "twitter:image", content: ogImage },
 			],
 			links: [
-				// Whitelabel deployments render an icon + system-font name instead,
-				// so the wordmark font is never used there.
-				...(usesWordmarkFont(branding)
+				// Whitelabel and customer GEO deployments render an icon + system-font name
+				// instead, so the wordmark font is never used there.
+				...(!geoCustomer && usesWordmarkFont(branding)
 					? [
 							{
 								rel: "preload",
@@ -122,22 +171,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 					: []),
 				{ rel: "stylesheet", href: appCss },
 				{ rel: "manifest", href: "/api/manifest" },
-				// Whitelabel uses its own icon URL for both favicon and iOS touch;
-				// Elmo default uses the committed SVG + opaque 180×180 PNG.
-				...(hasCustomIcon && branding?.icon
-					? [
-							{ rel: "icon", type: "image/png", href: branding.icon },
-							{ rel: "apple-touch-icon", href: branding.icon },
-						]
-					: [
-							// Icons live under /icons/ (not the root) so browsers' default
-							// probes for /favicon.ico and /apple-touch-icon.png 404 on
-							// whitelabel deployments instead of picking up Elmo assets.
-							{ rel: "icon", type: "image/svg+xml", href: "/icons/elmo-icon.svg" },
-							{ rel: "icon", type: "image/png", sizes: "96x96", href: "/icons/elmo-icon-96.png" },
-							{ rel: "icon", type: "image/x-icon", href: "/icons/favicon.ico" },
-							{ rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
-						]),
+				...resolveIconLinks(hasCustomIcon, branding?.icon, geoCustomer),
 			],
 			scripts,
 		};
@@ -179,11 +213,13 @@ function RootComponent() {
 		initCrisp(clientConfig.analytics?.crispWebsiteId, clientConfig.mode);
 	}, [clientConfig]);
 
+	const htmlLang = isGeoCustomerConfig(clientConfig) ? "zh-CN" : "en";
+
 	// Only swap in the missing-env page once we actually know env is invalid —
 	// envValidation is absent while a navigation's root beforeLoad is in flight.
 	if (envValidation && !envValidation.isValid) {
 		return (
-			<html lang="en">
+			<html lang={htmlLang}>
 				<head>
 					<HeadContent />
 				</head>
@@ -196,7 +232,7 @@ function RootComponent() {
 	}
 
 	return (
-		<html lang="en">
+		<html lang={htmlLang}>
 			<head>
 				<HeadContent />
 			</head>

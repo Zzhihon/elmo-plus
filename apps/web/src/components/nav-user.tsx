@@ -24,6 +24,7 @@ import {
 	DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@workspace/ui/components/sidebar";
+import { useGeoCustomerBranding } from "@/components/auth/geo-branding";
 import type { NavItem } from "@/components/nav-main";
 import { OrganizationRowIcon } from "@/components/organization-row-icon";
 import { useAuth } from "@/hooks/use-auth";
@@ -37,24 +38,63 @@ import { resetPostHog } from "@/lib/posthog";
 
 const INLINE_ORGANIZATION_LIMIT = 3;
 
+const NAV_USER_COPY = {
+	en: {
+		account: "Your Account",
+		ariaWithOrgs: "Account and organizations",
+		ariaOnlyAccount: "Account",
+		newOrg: "New Organization",
+		admin: "Admin",
+		dashboardSuffix: "Dashboard",
+		changePassword: "Change Password",
+		logOut: "Log Out",
+		switchBrand: "Switch Brand",
+		loadingOrgs: "Loading organizations…",
+		retrying: "Retrying…",
+		loadFailed: "Couldn't load your organizations — retry",
+	},
+	zh: {
+		account: "个人账号",
+		ariaWithOrgs: "个人账号与组织",
+		ariaOnlyAccount: "个人账号",
+		newOrg: "新建组织",
+		admin: "系统管理",
+		dashboardSuffix: "控制台",
+		changePassword: "修改密码",
+		logOut: "退出登录",
+		switchBrand: "切换工作区",
+		loadingOrgs: "加载组织中…",
+		retrying: "重试中…",
+		loadFailed: "加载组织失败，点击重试",
+	},
+} as const;
+
+type NavUserCopy = (typeof NAV_USER_COPY)["en" | "zh"];
+
 export function NavUser({
 	showOrganizations = true,
 	adminItems = [],
+	chinese = false,
 }: {
 	showOrganizations?: boolean;
 	adminItems?: NavItem[];
+	chinese?: boolean;
 } = {}) {
 	const { user } = useAuth();
 	const { isMobile, setOpenMobile } = useSidebar();
 	const branding = useBranding();
 	const features = useDeploymentFeatures();
+	const geoCustomer = useGeoCustomerBranding();
+	const isChinese = chinese || geoCustomer;
+	const copy = isChinese ? NAV_USER_COPY.zh : NAV_USER_COPY.en;
 
 	// NavUser only renders inside _authed routes, which redirect to /auth/login
 	// when there's no session — so `user` is always present at this point.
 	if (!user) return null;
 
 	const isNameEmailSame = user.name?.trim().toLowerCase() === user.email?.trim().toLowerCase();
-
+	const accountSubtitle = isNameEmailSame ? copy.account : user.email;
+	const triggerAriaLabel = showOrganizations ? copy.ariaWithOrgs : copy.ariaOnlyAccount;
 	const parentDashboard =
 		branding?.parentUrl && branding?.parentName ? { url: branding.parentUrl, name: branding.parentName } : null;
 	const close = () => setOpenMobile(false);
@@ -67,7 +107,7 @@ export function NavUser({
 						render={
 							<SidebarMenuButton
 								size="lg"
-								aria-label={showOrganizations ? "Account and organizations" : "Account"}
+								aria-label={triggerAriaLabel}
 								className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground cursor-pointer"
 							/>
 						}
@@ -80,7 +120,7 @@ export function NavUser({
 						</Avatar>
 						<div className="grid flex-1 text-left text-sm leading-tight">
 							<span className="truncate font-medium">{user.name}</span>
-							<span className="truncate text-xs">{isNameEmailSame ? "Your Account" : user.email}</span>
+							<span className="truncate text-xs">{accountSubtitle}</span>
 						</div>
 						<IconSelector className="ml-auto size-4" />
 					</DropdownMenuTrigger>
@@ -102,7 +142,7 @@ export function NavUser({
 									</Avatar>
 									<div className="grid flex-1 text-left text-sm leading-tight">
 										<span className="truncate font-medium">{user.name}</span>
-										<span className="truncate text-xs">{isNameEmailSame ? "Your Account" : user.email}</span>
+										<span className="truncate text-xs">{accountSubtitle}</span>
 									</div>
 								</div>
 							</DropdownMenuLabel>
@@ -110,13 +150,13 @@ export function NavUser({
 
 						{showOrganizations && (
 							<>
-								<OrganizationSwitcher onNavigate={close} />
+								<OrganizationSwitcher onNavigate={close} chinese={isChinese} copy={copy} />
 								{features?.canCreateOrganizations && (
 									<>
 										<DropdownMenuSeparator />
 										<DropdownMenuItem render={<Link to="/app/new" onClick={close} />} className="cursor-pointer">
 											<IconPlus />
-											New Organization
+											{copy.newOrg}
 										</DropdownMenuItem>
 									</>
 								)}
@@ -127,7 +167,7 @@ export function NavUser({
 							<>
 								<DropdownMenuSeparator />
 								<DropdownMenuGroup>
-									<DropdownMenuLabel className="text-muted-foreground text-xs">Admin</DropdownMenuLabel>
+									<DropdownMenuLabel className="text-muted-foreground text-xs">{copy.admin}</DropdownMenuLabel>
 									{adminItems.map((item) => (
 										<DropdownMenuItem
 											key={item.title}
@@ -151,12 +191,12 @@ export function NavUser({
 										className="cursor-pointer"
 									>
 										<IconExternalLink />
-										{parentDashboard.name} Dashboard
+										{parentDashboard.name} {copy.dashboardSuffix}
 									</DropdownMenuItem>
 								</DropdownMenuGroup>
 							</>
 						)}
-						<AccountActions onNavigate={close} />
+						<AccountActions onNavigate={close} copy={copy} />
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</SidebarMenuItem>
@@ -164,7 +204,7 @@ export function NavUser({
 	);
 }
 
-function AccountActions({ onNavigate }: { onNavigate: () => void }) {
+function AccountActions({ onNavigate, copy }: { onNavigate: () => void; copy: NavUserCopy }) {
 	const mode = useDeploymentMode();
 	const canLogOut = mode !== "demo";
 	const canChangePassword = mode === "local" || mode === "cloud";
@@ -175,7 +215,7 @@ function AccountActions({ onNavigate }: { onNavigate: () => void }) {
 			{canChangePassword && (
 				<DropdownMenuItem render={<Link to="/change-password" onClick={onNavigate} />} className="cursor-pointer">
 					<IconKey />
-					Change Password
+					{copy.changePassword}
 				</DropdownMenuItem>
 			)}
 			{canLogOut && (
@@ -194,16 +234,29 @@ function AccountActions({ onNavigate }: { onNavigate: () => void }) {
 					}}
 				>
 					<IconLogout />
-					Log Out
+					{copy.logOut}
 				</DropdownMenuItem>
 			)}
 		</>
 	);
 }
 
-function OrganizationSwitcher({ onNavigate }: { onNavigate: () => void }) {
+function OrganizationSwitcher({
+	onNavigate,
+	chinese,
+	copy,
+}: {
+	onNavigate: () => void;
+	chinese: boolean;
+	copy: NavUserCopy;
+}) {
 	const { data: organizations, isLoading, isFetching, error, refetch } = useOrganizations();
 	const currentBrandId = useBrandId({ shouldThrow: false });
+
+	// Single-org GEO customers shouldn't see the Elmo org/brand tree and accidentally jump out of GEO.
+	if (chinese && !isLoading && !error && organizations.length <= 1) {
+		return null;
+	}
 
 	if (organizations.length > INLINE_ORGANIZATION_LIMIT) {
 		return (
@@ -211,7 +264,7 @@ function OrganizationSwitcher({ onNavigate }: { onNavigate: () => void }) {
 				<DropdownMenuSeparator />
 				<DropdownMenuItem render={<Link to="/app" onClick={onNavigate} />} className="cursor-pointer">
 					<IconStatusChange />
-					Switch Brand
+					{copy.switchBrand}
 				</DropdownMenuItem>
 			</>
 		);
@@ -231,7 +284,7 @@ function OrganizationSwitcher({ onNavigate }: { onNavigate: () => void }) {
 			{(isLoading || error) && <DropdownMenuSeparator />}
 			{isLoading && (
 				<DropdownMenuItem disabled>
-					<span className="text-muted-foreground">Loading organizations…</span>
+					<span className="text-muted-foreground">{copy.loadingOrgs}</span>
 				</DropdownMenuItem>
 			)}
 			{error && (
@@ -243,7 +296,7 @@ function OrganizationSwitcher({ onNavigate }: { onNavigate: () => void }) {
 					}}
 				>
 					<IconRefresh className={isFetching ? "animate-spin" : undefined} />
-					{isFetching ? "Retrying…" : "Couldn't load your organizations — retry"}
+					{isFetching ? copy.retrying : copy.loadFailed}
 				</DropdownMenuItem>
 			)}
 		</>

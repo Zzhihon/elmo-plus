@@ -1,5 +1,6 @@
 import { IconBrandGithub, IconScale, IconWorld } from "@tabler/icons-react";
 import { useRouteContext } from "@tanstack/react-router";
+import { DEFAULT_APP_NAME } from "@workspace/config/constants";
 import { isElmoHosted, LEGAL_DOCUMENTS, legalUrl, showsLegalLinks } from "@workspace/config/legal";
 import type { ClientConfig } from "@workspace/config/types";
 import {
@@ -11,13 +12,28 @@ import {
 } from "@workspace/ui/components/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
 import { openCookiePreferences } from "@workspace/ui/lib/cookie-consent";
+import { useGeoCustomerBranding } from "@/components/auth/geo-branding";
+import { GEO_DEFAULT_APP_NAME } from "@/lib/route-head";
 
 export function NavAppInfo() {
 	const context = useRouteContext({ strict: false }) as { clientConfig?: ClientConfig };
 	const mode = context.clientConfig?.mode;
+	const geoCustomer = useGeoCustomerBranding();
 
 	// Whitelabel deployments hide the version/website/github links.
 	if (mode === "whitelabel") return null;
+
+	if (geoCustomer) {
+		const brandingName = context.clientConfig?.branding?.name;
+		const displayName = brandingName && brandingName !== DEFAULT_APP_NAME ? brandingName : GEO_DEFAULT_APP_NAME;
+		return (
+			<div className="mx-2 mt-1 flex items-center border-t border-sidebar-border/60 px-1 pt-2 group-data-[collapsible=icon]:hidden">
+				<span className="text-[11px] text-muted-foreground/80">
+					{displayName} · v{__APP_VERSION__}
+				</span>
+			</div>
+		);
+	}
 
 	const linkClass =
 		"text-muted-foreground hover:text-foreground inline-flex size-7 items-center justify-center rounded-md transition-colors";

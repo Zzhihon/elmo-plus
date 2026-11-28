@@ -34,10 +34,10 @@ export function GeoPaginatedTable<T>({
 
 	return (
 		<div className="flex flex-col gap-3">
-			<div className="rounded-lg border">
+			<div className="overflow-hidden rounded-lg border bg-card shadow-xs">
 				<Table>
 					<TableHeader>
-						<TableRow>
+						<TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
 							{columns.map((column) => (
 								<TableHead key={column.key} className={column.className}>
 									{column.header}

@@ -20,11 +20,11 @@ import { cn } from "@workspace/ui/lib/utils";
 export type GeoBadgeTone = "neutral" | "info" | "success" | "warning" | "danger";
 
 const TONE_CLASSES: Record<GeoBadgeTone, string> = {
-	neutral: "border-border bg-muted text-muted-foreground",
-	info: "border-blue-200 bg-blue-50 text-blue-700",
+	neutral: "border-slate-200 bg-slate-100/80 text-slate-600",
+	info: "border-[#B9DDFB] bg-[#EBF5FF] text-[#03538E]",
 	success: "border-emerald-200 bg-emerald-50 text-emerald-700",
-	warning: "border-amber-200 bg-amber-50 text-amber-800",
-	danger: "border-red-200 bg-red-50 text-red-700",
+	warning: "border-amber-200 bg-amber-50 text-amber-700",
+	danger: "border-rose-200 bg-rose-50 text-rose-700",
 };
 
 export function GeoStatusBadge({

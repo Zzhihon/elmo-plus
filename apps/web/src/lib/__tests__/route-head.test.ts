@@ -28,6 +28,20 @@ describe("getAppName", () => {
 	it('returns "Elmo" when the branding name is an empty string', () => {
 		expect(getAppName(branded(""))).toBe("Elmo");
 	});
+
+	it('defaults to "GEOnautix" in single-tenant GEO mode when branding is unset or default', () => {
+		expect(getAppName({ context: { clientConfig: { mode: "local", geoWorkspaceEnabled: true } } })).toBe("GEOnautix");
+		expect(
+			getAppName({
+				context: { clientConfig: { mode: "local", geoWorkspaceEnabled: true, branding: { name: "Elmo" } } },
+			}),
+		).toBe("GEOnautix");
+		expect(
+			getAppName({
+				context: { clientConfig: { mode: "local", geoWorkspaceEnabled: true, branding: { name: "示例电气" } } },
+			}),
+		).toBe("示例电气");
+	});
 });
 
 describe("buildTitle", () => {
