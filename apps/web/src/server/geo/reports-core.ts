@@ -17,7 +17,7 @@ import {
 } from "@workspace/geo-reports";
 import { promptSetRef } from "@workspace/geo-reports/queries";
 import { db } from "@workspace/lib/db/db";
-import { geoAuditLogs, geoGeneratedReports } from "@workspace/lib/db/schema";
+import { geoAuditLogs, geoGeneratedReports, user } from "@workspace/lib/db/schema";
 import { writeGeoAudit } from "@workspace/lib/geo/audit";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -125,15 +125,40 @@ async function loadReport(organizationId: string, reportId: string): Promise<Rep
 
 export interface ReportExportRecord {
 	actorId: string;
+	actorName: string | null;
 	format: string;
 	at: string;
 }
 
 export interface ReportDetail extends ReportSummary {
+	reviewedByName: string | null;
 	snapshot: ReportSnapshot | null;
 	reviewNote: string | null;
 	notes: string | null;
 	exports: ReportExportRecord[];
+}
+
+export async function resolveActorNames(
+	actorIds: readonly (string | null | undefined)[],
+	lookup: (ids: string[]) => Promise<readonly { id: string; name: string }[]>,
+): Promise<Map<string, string>> {
+	const unique = [...new Set(actorIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0))];
+	if (unique.length === 0) return new Map();
+	const rows = await lookup(unique);
+	const names = new Map<string, string>();
+	for (const row of rows) {
+		const trimmed = row.name.trim();
+		if (trimmed.length > 0) names.set(row.id, trimmed);
+	}
+	return names;
+}
+
+export function actorDisplayName(
+	actorId: string | null | undefined,
+	names: ReadonlyMap<string, string>,
+): string | null {
+	if (!actorId) return null;
+	return names.get(actorId) ?? null;
 }
 
 /** The stored snapshot as generated, plus who downloaded it and when. */
@@ -153,14 +178,19 @@ export async function getReport(principal: GeoPrincipal, reportId: string): Prom
 		)
 		.orderBy(desc(geoAuditLogs.createdAt))
 		.limit(100);
+	const actorNames = await resolveActorNames([row.reviewedBy, ...exports.map((entry) => entry.actorId)], (ids) =>
+		db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, ids)),
+	);
 	const filters = row.filters as ReportFilters;
 	return {
 		...summarize(row),
+		reviewedByName: actorDisplayName(row.reviewedBy, actorNames),
 		snapshot: (row.snapshot as ReportSnapshot | null) ?? null,
 		reviewNote: row.reviewNote,
 		notes: filters.notes,
 		exports: exports.map((entry) => ({
 			actorId: entry.actorId,
+			actorName: actorDisplayName(entry.actorId, actorNames),
 			format: String((entry.metadata as { format?: unknown } | null)?.format ?? ""),
 			at: entry.createdAt.toISOString(),
 		})),

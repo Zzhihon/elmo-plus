@@ -1,3 +1,4 @@
+import { IconDownload, IconEye } from "@tabler/icons-react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -7,7 +8,8 @@ import {
 	type GeoReportStatus,
 } from "@workspace/geo-domain";
 import { Alert, AlertDescription } from "@workspace/ui/components/alert";
-import { Button } from "@workspace/ui/components/button";
+import { Badge } from "@workspace/ui/components/badge";
+import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import {
 	Dialog,
@@ -21,6 +23,7 @@ import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Textarea } from "@workspace/ui/components/textarea";
+import { cn } from "@workspace/ui/lib/utils";
 import { useState } from "react";
 import { insightKeys } from "@/components/geo/insights/search";
 import { formatDateTime } from "@/components/geo/sampling/format";
@@ -41,16 +44,16 @@ export const reportKeys = {
 		[...reportKeys.all(organizationId), "detail", reportId] as const,
 };
 
-const STATUS_TONE: Record<GeoReportStatus, GeoBadgeTone> = {
-	QUEUED: "neutral",
-	RUNNING: "info",
-	SUCCEEDED: "success",
-	FAILED: "danger",
+const STATUS_TONE: Record<GeoReportStatus, { tone: GeoBadgeTone; className?: string }> = {
+	QUEUED: { tone: "neutral" },
+	RUNNING: { tone: "info", className: "border-[#B9DDFB] bg-[#EBF5FF] text-[#03538E]" },
+	SUCCEEDED: { tone: "success", className: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+	FAILED: { tone: "danger", className: "border-rose-200 bg-rose-50 text-rose-700" },
 };
-const REVIEW_TONE: Record<GeoReportReviewStatus, GeoBadgeTone> = {
-	PENDING: "warning",
-	APPROVED: "success",
-	REJECTED: "danger",
+const REVIEW_TONE: Record<GeoReportReviewStatus, { tone: GeoBadgeTone; className?: string }> = {
+	PENDING: { tone: "warning", className: "border-amber-200 bg-amber-50 text-amber-800" },
+	APPROVED: { tone: "success", className: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+	REJECTED: { tone: "danger", className: "border-rose-200 bg-rose-50 text-rose-700" },
 };
 
 export function GeoReportStatusBadges({
@@ -58,14 +61,24 @@ export function GeoReportStatusBadges({
 }: {
 	report: Pick<ReportSummary, "status" | "reviewStatus" | "pdfUnavailableReason">;
 }) {
+	const statusStyle = STATUS_TONE[report.status];
+	const reviewStyle = REVIEW_TONE[report.reviewStatus];
 	return (
 		<div className="flex flex-wrap gap-1">
-			<GeoStatusBadge label={GEO_REPORT_STATUS_LABELS[report.status]} tone={STATUS_TONE[report.status]} />
+			<GeoStatusBadge
+				label={GEO_REPORT_STATUS_LABELS[report.status]}
+				tone={statusStyle.tone}
+				className={statusStyle.className}
+			/>
 			{report.status === "SUCCEEDED" && (
-				<GeoStatusBadge label={GEO_REPORT_REVIEW_LABELS[report.reviewStatus]} tone={REVIEW_TONE[report.reviewStatus]} />
+				<GeoStatusBadge
+					label={GEO_REPORT_REVIEW_LABELS[report.reviewStatus]}
+					tone={reviewStyle.tone}
+					className={reviewStyle.className}
+				/>
 			)}
 			{report.status === "SUCCEEDED" && report.pdfUnavailableReason && (
-				<GeoStatusBadge label="PDF 不可用" tone="warning" />
+				<GeoStatusBadge label="PDF 不可用" tone="warning" className="border-amber-200 bg-amber-50 text-amber-800" />
 			)}
 		</div>
 	);
@@ -200,6 +213,7 @@ export function CreateReportDialog({ onClose }: { onClose: () => void }) {
 						取消
 					</Button>
 					<Button
+						className="bg-[#0183E4] text-white hover:bg-[#0170C4]"
 						onClick={() => create.mutate()}
 						disabled={create.isPending || (period === "month" ? !month : !from || !to)}
 					>
@@ -223,25 +237,73 @@ export function GeoReportList({ page, onPageChange }: { page: number; onPageChan
 	const columns: GeoTableColumn<ReportSummary>[] = [
 		{
 			key: "title",
-			header: "报告",
+			header: "报告名称",
 			cell: (row) => (
 				<Link
 					to="/app/org/$org/geo/reports/$id"
 					params={{ org: organization.slug, id: row.id }}
-					className="font-medium hover:underline"
+					className="font-medium text-slate-900 hover:text-[#0183E4] hover:underline"
 				>
 					{row.title}
 				</Link>
 			),
 		},
-		{ key: "period", header: "周期", cell: (row) => row.periodLabel },
-		{ key: "kind", header: "类型", cell: (row) => (row.kind === "MONTHLY" ? "月报" : "专项") },
+		{
+			key: "period",
+			header: "统计周期",
+			cell: (row) => <span className="tabular-nums text-slate-700">{row.periodLabel}</span>,
+		},
+		{
+			key: "kind",
+			header: "类型",
+			cell: (row) => (
+				<Badge
+					variant="outline"
+					className={cn(
+						row.kind === "MONTHLY"
+							? "border-[#B9DDFB] bg-[#EBF5FF] text-[#03538E]"
+							: "border-slate-200 bg-slate-50 text-slate-600",
+					)}
+				>
+					{row.kind === "MONTHLY" ? "月报" : "专项"}
+				</Badge>
+			),
+		},
 		{ key: "status", header: "状态", cell: (row) => <GeoReportStatusBadges report={row} /> },
-		{ key: "version", header: "口径", cell: (row) => <span className="text-xs">{row.metricVersion}</span> },
 		{
 			key: "createdAt",
 			header: "创建时间",
-			cell: (row) => <span className="text-xs">{formatDateTime(row.createdAt)}</span>,
+			cell: (row) => <span className="text-xs text-slate-500 tabular-nums">{formatDateTime(row.createdAt)}</span>,
+		},
+		{
+			key: "actions",
+			header: "操作",
+			className: "text-right",
+			cell: (row) => (
+				<div className="inline-flex items-center justify-end gap-1.5">
+					<Link
+						to="/app/org/$org/geo/reports/$id"
+						params={{ org: organization.slug, id: row.id }}
+						className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-[#03538E] hover:bg-[#EBF5FF]")}
+					>
+						<IconEye className="size-3.5" />
+						查看
+					</Link>
+					{row.hasPdf && row.status === "SUCCEEDED" && (
+						<a
+							href={`/api/geo/${encodeURIComponent(organization.slug)}/reports/${row.id}/pdf`}
+							className={cn(
+								buttonVariants({ variant: "outline", size: "sm" }),
+								"border-slate-200 text-slate-700 hover:border-[#B9DDFB] hover:bg-[#EBF5FF] hover:text-[#03538E]",
+							)}
+							download
+						>
+							<IconDownload className="size-3.5" />
+							下载 PDF
+						</a>
+					)}
+				</div>
+			),
 		},
 	];
 	if (reports.isLoading) return <Skeleton className="h-40 w-full" />;
