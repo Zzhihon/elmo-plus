@@ -21,10 +21,12 @@ export const HEADLINE_MODE_PREFERENCE: readonly GeoSurfaceMode[] = [
 
 export const CUSTOMER_MODE_LABELS: Record<GeoSurfaceMode, string> = {
 	LIVE_SURFACE: "真实产品端",
-	BROWSER_AGENT: "浏览器模拟用户",
+	BROWSER_AGENT: "浏览器实测",
 	MANUAL_EVIDENCE: "人工记录",
-	MODEL_API: "模型接口",
+	MODEL_API: "模型接口（API）",
 };
+
+export const LOW_ROLE_EXPOSURE_THRESHOLD = 0.2;
 
 /**
  * One cell per platform: the most realistic capture mode that has any evaluated answer.
@@ -257,5 +259,172 @@ export function answerSnippet(
 		parts: parts.map((part) => ({ ...part, text: plainText(part.text) })).filter((part) => part.text.length > 0),
 		cutBefore: from > 0,
 		cutAfter: to < text.length,
+	};
+}
+
+export interface DashboardSummaryCompetitor {
+	entityId: string | null;
+	name: string;
+	isOwn: boolean;
+	mentionRate: MetricValue;
+}
+
+export interface DashboardSummaryPlatform {
+	platform: GeoPlatform;
+	surfaceMode: GeoSurfaceMode;
+	evaluated: number;
+	mentionRate: MetricValue;
+	competitors: readonly DashboardSummaryCompetitor[];
+}
+
+export interface DashboardSummaryRole {
+	role: RoleRef;
+	byPlatform: readonly { platform: GeoPlatform; mentionRate: MetricValue }[];
+}
+
+export interface DashboardSummaryInput {
+	ownName: string;
+	platforms: readonly DashboardSummaryPlatform[];
+	roles: readonly DashboardSummaryRole[];
+}
+
+export interface DashboardSummaryPlatformStat {
+	platform: GeoPlatform;
+	rate: number;
+}
+
+export interface DashboardSummaryCompetitorGap {
+	name: string;
+	gapPoints: number;
+	competitorRate: number;
+	ownRate: number;
+	platformsCompared: number;
+}
+
+export interface DashboardSummary {
+	ownName: string;
+	platformCount: number;
+	totalEvaluated: number;
+	averageMentionRate: number | null;
+	bestPlatform: DashboardSummaryPlatformStat | null;
+	worstPlatform: DashboardSummaryPlatformStat | null;
+	topCompetitorGap: DashboardSummaryCompetitorGap | null;
+	isLeadingCompetitors: boolean;
+	lowExposureRoles: string[];
+	lowExposureRoleCount: number;
+}
+
+type OkSummaryPlatform = DashboardSummaryPlatform & {
+	mentionRate: Extract<MetricValue, { status: "OK" }>;
+};
+
+function platformExtremes(okPlatforms: readonly OkSummaryPlatform[]): {
+	bestPlatform: DashboardSummaryPlatformStat | null;
+	worstPlatform: DashboardSummaryPlatformStat | null;
+} {
+	const firstOk = okPlatforms[0];
+	if (!firstOk) return { bestPlatform: null, worstPlatform: null };
+	let best = firstOk;
+	let worst = firstOk;
+	for (const platform of okPlatforms.slice(1)) {
+		if (platform.mentionRate.rate > best.mentionRate.rate) best = platform;
+		if (platform.mentionRate.rate < worst.mentionRate.rate) worst = platform;
+	}
+	return {
+		bestPlatform: { platform: best.platform, rate: best.mentionRate.rate },
+		worstPlatform:
+			okPlatforms.length >= 2 && worst.mentionRate.rate < best.mentionRate.rate
+				? { platform: worst.platform, rate: worst.mentionRate.rate }
+				: null,
+	};
+}
+
+interface CompetitorAccum {
+	name: string;
+	competitorSum: number;
+	ownSum: number;
+	platformsCompared: number;
+}
+
+function collectCompetitorStats(okPlatforms: readonly OkSummaryPlatform[]): CompetitorAccum[] {
+	const stats = new Map<string, CompetitorAccum>();
+	for (const platform of okPlatforms) {
+		for (const entry of platform.competitors) {
+			if (entry.isOwn || entry.mentionRate.status !== "OK") continue;
+			const key = entry.entityId ?? entry.name;
+			const acc = stats.get(key) ?? { name: entry.name, competitorSum: 0, ownSum: 0, platformsCompared: 0 };
+			acc.competitorSum += entry.mentionRate.rate;
+			acc.ownSum += platform.mentionRate.rate;
+			acc.platformsCompared += 1;
+			stats.set(key, acc);
+		}
+	}
+	return [...stats.values()];
+}
+
+function toCompetitorGap(stat: CompetitorAccum): DashboardSummaryCompetitorGap {
+	const competitorRate = stat.competitorSum / stat.platformsCompared;
+	const ownRate = stat.ownSum / stat.platformsCompared;
+	return {
+		name: stat.name,
+		gapPoints: Math.round((competitorRate - ownRate) * 100),
+		competitorRate,
+		ownRate,
+		platformsCompared: stat.platformsCompared,
+	};
+}
+
+function summarizeCompetitorGap(okPlatforms: readonly OkSummaryPlatform[]): {
+	topCompetitorGap: DashboardSummaryCompetitorGap | null;
+	isLeadingCompetitors: boolean;
+} {
+	const comparisons = collectCompetitorStats(okPlatforms).map(toCompetitorGap);
+	const lagging = comparisons
+		.filter((entry) => entry.gapPoints > 0)
+		.sort((a, b) => b.gapPoints - a.gapPoints || b.competitorRate - a.competitorRate);
+	const topCompetitorGap = lagging[0] ?? null;
+	const isLeadingCompetitors =
+		comparisons.length > 0 &&
+		comparisons.every((entry) => Math.round((entry.ownRate - entry.competitorRate) * 100) > 0);
+	return { topCompetitorGap, isLeadingCompetitors };
+}
+
+function findLowExposureRoles(roles: readonly DashboardSummaryRole[], hasPlatformData: boolean): string[] {
+	if (!hasPlatformData) return [];
+	return roles
+		.filter(
+			(row) =>
+				row.byPlatform.length > 0 &&
+				row.byPlatform.every(
+					(cell) => cell.mentionRate.status !== "OK" || cell.mentionRate.rate < LOW_ROLE_EXPOSURE_THRESHOLD,
+				),
+		)
+		.map((row) => row.role.title);
+}
+
+export function buildDashboardSummary(data: DashboardSummaryInput): DashboardSummary {
+	const totalEvaluated = data.platforms.reduce((sum, platform) => sum + platform.evaluated, 0);
+	const okPlatforms = data.platforms.filter(
+		(platform): platform is OkSummaryPlatform => platform.mentionRate.status === "OK",
+	);
+	const averageMentionRate =
+		okPlatforms.length > 0
+			? okPlatforms.reduce((sum, platform) => sum + platform.mentionRate.rate, 0) / okPlatforms.length
+			: null;
+	const { bestPlatform, worstPlatform } = platformExtremes(okPlatforms);
+	const { topCompetitorGap, isLeadingCompetitors } = summarizeCompetitorGap(okPlatforms);
+	const lowExposureRoles = findLowExposureRoles(data.roles, okPlatforms.length > 0);
+
+	return {
+		ownName: data.ownName,
+		platformCount: okPlatforms.length,
+		totalEvaluated,
+		averageMentionRate,
+		bestPlatform,
+		worstPlatform,
+		topCompetitorGap,
+		isLeadingCompetitors,
+		lowExposureRoles,
+		lowExposureRoleCount: lowExposureRoles.length,
 	};
 }

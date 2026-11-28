@@ -1,9 +1,11 @@
 import type { GeoRecommendation } from "@workspace/geo-domain";
-import type { MetricEvaluation, MetricSample } from "@workspace/geo-reports";
+import type { MetricEvaluation, MetricSample, MetricValue } from "@workspace/geo-reports";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DASHBOARD_LAYOUT, moveDashboardCard, normalizeDashboardLayout } from "../dashboard-layout";
 import {
 	answerSnippet,
+	buildDashboardSummary,
+	CUSTOMER_MODE_LABELS,
 	chinaWeekStart,
 	ownBrandPosition,
 	pickHeadlineCells,
@@ -190,5 +192,215 @@ describe("dashboard layout", () => {
 		const cards = normalizeDashboardLayout([{ type: "trend" }, { type: "exposure" }]);
 		expect(moveDashboardCard(cards, "exposure", -1).map((card) => card.type)).toEqual(["exposure", "trend"]);
 		expect(moveDashboardCard(cards, "trend", -1).map((card) => card.type)).toEqual(["trend", "exposure"]);
+	});
+});
+
+function okRate(rate: number, denominator = 20): MetricValue {
+	return { status: "OK", numerator: Math.round(rate * denominator), denominator, rate, lowSample: denominator < 15 };
+}
+
+function noData(): MetricValue {
+	return { status: "NO_DATA", numerator: 0, denominator: 0, reason: "暂无数据" };
+}
+
+describe("dashboard executive summary", () => {
+	it("exposes unified customer-facing capture mode labels", () => {
+		expect(CUSTOMER_MODE_LABELS).toEqual({
+			LIVE_SURFACE: "真实产品端",
+			BROWSER_AGENT: "浏览器实测",
+			MANUAL_EVIDENCE: "人工记录",
+			MODEL_API: "模型接口（API）",
+		});
+	});
+
+	it("summarizes multi-platform exposure, competitor gap, and low-exposure roles", () => {
+		const summary = buildDashboardSummary({
+			ownName: "示例电气",
+			platforms: [
+				{
+					platform: "doubao",
+					surfaceMode: "LIVE_SURFACE",
+					evaluated: 50,
+					mentionRate: okRate(0.48, 50),
+					competitors: [
+						{ entityId: "c1", name: "甲电气", isOwn: false, mentionRate: okRate(0.62, 50) },
+						{ entityId: null, name: "示例电气", isOwn: true, mentionRate: okRate(0.48, 50) },
+						{ entityId: "c2", name: "乙开关", isOwn: false, mentionRate: okRate(0.3, 50) },
+					],
+				},
+				{
+					platform: "qwen",
+					surfaceMode: "BROWSER_AGENT",
+					evaluated: 40,
+					mentionRate: okRate(0.34, 40),
+					competitors: [
+						{ entityId: "c1", name: "甲电气", isOwn: false, mentionRate: okRate(0.44, 40) },
+						{ entityId: null, name: "示例电气", isOwn: true, mentionRate: okRate(0.34, 40) },
+						{ entityId: "c2", name: "乙开关", isOwn: false, mentionRate: okRate(0.28, 40) },
+					],
+				},
+				{
+					platform: "yuanbao",
+					surfaceMode: "MODEL_API",
+					evaluated: 30,
+					mentionRate: okRate(0.18, 30),
+					competitors: [
+						{ entityId: "c1", name: "甲电气", isOwn: false, mentionRate: okRate(0.48, 30) },
+						{ entityId: null, name: "示例电气", isOwn: true, mentionRate: okRate(0.18, 30) },
+						{ entityId: "c2", name: "乙开关", isOwn: false, mentionRate: okRate(0.2, 30) },
+					],
+				},
+			],
+			roles: [
+				{
+					role: { key: "r1", title: "采购负责人" },
+					byPlatform: [
+						{ platform: "doubao", mentionRate: okRate(0.55) },
+						{ platform: "qwen", mentionRate: okRate(0.4) },
+						{ platform: "yuanbao", mentionRate: okRate(0.15) },
+					],
+				},
+				{
+					role: { key: "r2", title: "设计院工程师" },
+					byPlatform: [
+						{ platform: "doubao", mentionRate: okRate(0.1) },
+						{ platform: "qwen", mentionRate: okRate(0.12) },
+						{ platform: "yuanbao", mentionRate: okRate(0.08) },
+					],
+				},
+				{
+					role: { key: "r3", title: "运维主管" },
+					byPlatform: [
+						{ platform: "doubao", mentionRate: okRate(0.19) },
+						{ platform: "qwen", mentionRate: noData() },
+						{ platform: "yuanbao", mentionRate: noData() },
+					],
+				},
+			],
+		});
+
+		expect(summary.platformCount).toBe(3);
+		expect(summary.totalEvaluated).toBe(120);
+		expect(summary.averageMentionRate).toBeCloseTo((0.48 + 0.34 + 0.18) / 3, 5);
+		expect(summary.bestPlatform).toEqual({ platform: "doubao", rate: 0.48 });
+		expect(summary.worstPlatform).toEqual({ platform: "yuanbao", rate: 0.18 });
+		expect(summary.topCompetitorGap).toEqual({
+			name: "甲电气",
+			gapPoints: 18,
+			competitorRate: (0.62 + 0.44 + 0.48) / 3,
+			ownRate: (0.48 + 0.34 + 0.18) / 3,
+			platformsCompared: 3,
+		});
+		expect(summary.isLeadingCompetitors).toBe(false);
+		expect(summary.lowExposureRoles).toEqual(["设计院工程师", "运维主管"]);
+		expect(summary.lowExposureRoleCount).toBe(2);
+	});
+
+	it("marks own brand as leading only when strictly ahead of tracked competitors", () => {
+		const leading = buildDashboardSummary({
+			ownName: "示例电气",
+			platforms: [
+				{
+					platform: "doubao",
+					surfaceMode: "LIVE_SURFACE",
+					evaluated: 20,
+					mentionRate: okRate(0.6),
+					competitors: [
+						{ entityId: null, name: "示例电气", isOwn: true, mentionRate: okRate(0.6) },
+						{ entityId: "c1", name: "甲电气", isOwn: false, mentionRate: okRate(0.4) },
+					],
+				},
+			],
+			roles: [
+				{
+					role: { key: "r1", title: "总包项目经理" },
+					byPlatform: [{ platform: "doubao", mentionRate: okRate(0.2) }],
+				},
+			],
+		});
+
+		expect(leading.bestPlatform).toEqual({ platform: "doubao", rate: 0.6 });
+		expect(leading.worstPlatform).toBeNull();
+		expect(leading.topCompetitorGap).toBeNull();
+		expect(leading.isLeadingCompetitors).toBe(true);
+		expect(leading.lowExposureRoles).toEqual([]);
+
+		const tied = buildDashboardSummary({
+			ownName: "示例电气",
+			platforms: [
+				{
+					platform: "doubao",
+					surfaceMode: "LIVE_SURFACE",
+					evaluated: 20,
+					mentionRate: okRate(0.5),
+					competitors: [
+						{ entityId: null, name: "示例电气", isOwn: true, mentionRate: okRate(0.5) },
+						{ entityId: "c1", name: "甲电气", isOwn: false, mentionRate: okRate(0.5) },
+					],
+				},
+			],
+			roles: [],
+		});
+
+		expect(tied.topCompetitorGap).toBeNull();
+		expect(tied.isLeadingCompetitors).toBe(false);
+	});
+
+	it("compares each competitor only on platforms where both have valid rates", () => {
+		const summary = buildDashboardSummary({
+			ownName: "示例电气",
+			platforms: [
+				{
+					platform: "doubao",
+					surfaceMode: "LIVE_SURFACE",
+					evaluated: 20,
+					mentionRate: okRate(0.4),
+					competitors: [
+						{ entityId: "c1", name: "甲电气", isOwn: false, mentionRate: okRate(0.65) },
+						{ entityId: null, name: "示例电气", isOwn: true, mentionRate: okRate(0.4) },
+					],
+				},
+				{
+					platform: "deepseek",
+					surfaceMode: "LIVE_SURFACE",
+					evaluated: 20,
+					mentionRate: okRate(0.5),
+					competitors: [
+						{ entityId: "c1", name: "甲电气", isOwn: false, mentionRate: noData() },
+						{ entityId: null, name: "示例电气", isOwn: true, mentionRate: okRate(0.5) },
+					],
+				},
+			],
+			roles: [],
+		});
+
+		expect(summary.topCompetitorGap).toEqual({
+			name: "甲电气",
+			gapPoints: 25,
+			competitorRate: 0.65,
+			ownRate: 0.4,
+			platformsCompared: 1,
+		});
+	});
+
+	it("handles empty platforms without throwing or falsely flagging roles", () => {
+		const summary = buildDashboardSummary({
+			ownName: "示例电气",
+			platforms: [],
+			roles: [{ role: { key: "r1", title: "设计院工程师" }, byPlatform: [] }],
+		});
+
+		expect(summary).toEqual({
+			ownName: "示例电气",
+			platformCount: 0,
+			totalEvaluated: 0,
+			averageMentionRate: null,
+			bestPlatform: null,
+			worstPlatform: null,
+			topCompetitorGap: null,
+			isLeadingCompetitors: false,
+			lowExposureRoles: [],
+			lowExposureRoleCount: 0,
+		});
 	});
 });
