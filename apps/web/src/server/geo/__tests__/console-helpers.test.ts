@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@workspace/lib/db/db", () => ({ db: {} }));
 
 const { classifyConsoleEvidence, summarizeQuestionCoverage } = await import("../console-core");
-const { outcomeParts } = await import("@/components/geo/console/labels");
+const { outcomeParts, pickReplaySample } = await import("@/components/geo/console/labels");
 
 const HASH = "a".repeat(64);
 
@@ -12,15 +12,16 @@ describe("summarizeQuestionCoverage", () => {
 		expect(summarizeQuestionCoverage([])).toEqual({
 			evaluatedPlatforms: 0,
 			mentionedPlatforms: 0,
+			mentionedPlatformList: [],
 			competitorPlatforms: 0,
 			status: "NO_SAMPLE",
 		});
 	});
 
-	it("returns MENTIONED when at least one platform mentions our brand", () => {
+	it("returns MENTIONED with canonical platform names when at least one platform mentions our brand", () => {
 		const coverage = summarizeQuestionCoverage([
 			{
-				platform: "doubao",
+				platform: "yuanbao",
 				sampledAt: "2026-11-25T10:00:00.000Z",
 				brandMentioned: true,
 				competitorHits: [{ mentioned: true }],
@@ -28,7 +29,7 @@ describe("summarizeQuestionCoverage", () => {
 			{
 				platform: "deepseek",
 				sampledAt: "2026-11-25T09:00:00.000Z",
-				brandMentioned: false,
+				brandMentioned: true,
 				competitorHits: [{ mentioned: true }],
 			},
 			{
@@ -40,7 +41,8 @@ describe("summarizeQuestionCoverage", () => {
 		]);
 		expect(coverage).toEqual({
 			evaluatedPlatforms: 3,
-			mentionedPlatforms: 1,
+			mentionedPlatforms: 2,
+			mentionedPlatformList: ["deepseek", "yuanbao"],
 			competitorPlatforms: 2,
 			status: "MENTIONED",
 		});
@@ -64,6 +66,7 @@ describe("summarizeQuestionCoverage", () => {
 		expect(coverage).toEqual({
 			evaluatedPlatforms: 2,
 			mentionedPlatforms: 0,
+			mentionedPlatformList: [],
 			competitorPlatforms: 1,
 			status: "COMPETITOR_ONLY",
 		});
@@ -81,6 +84,7 @@ describe("summarizeQuestionCoverage", () => {
 		expect(coverage).toEqual({
 			evaluatedPlatforms: 1,
 			mentionedPlatforms: 0,
+			mentionedPlatformList: [],
 			competitorPlatforms: 0,
 			status: "NOT_MENTIONED",
 		});
@@ -110,6 +114,7 @@ describe("summarizeQuestionCoverage", () => {
 		expect(coverage).toEqual({
 			evaluatedPlatforms: 1,
 			mentionedPlatforms: 0,
+			mentionedPlatformList: [],
 			competitorPlatforms: 1,
 			status: "COMPETITOR_ONLY",
 		});
@@ -291,5 +296,42 @@ describe("outcomeParts", () => {
 				"示例电气",
 			),
 		).toEqual(["提到了示例电气", "只是提到，没有推荐"]);
+	});
+});
+
+describe("pickReplaySample", () => {
+	const sample = (id: string, platform: "doubao" | "deepseek" | "yuanbao", brandMentioned: boolean) => ({
+		id,
+		platform,
+		surfaceMode: "LIVE_SURFACE" as const,
+		sampledAt: "2026-11-28T00:00:00.000Z",
+		brandMentioned,
+		recommendation: brandMentioned ? ("MENTIONED_ONLY" as const) : ("NOT_MENTIONED" as const),
+		brandRank: null,
+		brandPosition: null,
+	});
+
+	it("prefers a platform whose latest sample mentions our brand when no platform is pinned", () => {
+		const doubaoNew = sample("d-new", "doubao", false);
+		const doubaoOld = sample("d-old", "doubao", true);
+		const yuanbaoNew = sample("y-new", "yuanbao", true);
+		const samples = [doubaoNew, yuanbaoNew, doubaoOld];
+		const grouped = new Map([
+			["doubao" as const, [doubaoNew, doubaoOld]],
+			["yuanbao" as const, [yuanbaoNew]],
+		]);
+		expect(pickReplaySample(samples, grouped, {})?.id).toBe("y-new");
+	});
+
+	it("respects explicit platform and observation selections over default mention preference", () => {
+		const doubaoNew = sample("d-new", "doubao", false);
+		const yuanbaoNew = sample("y-new", "yuanbao", true);
+		const samples = [doubaoNew, yuanbaoNew];
+		const grouped = new Map([
+			["doubao" as const, [doubaoNew]],
+			["yuanbao" as const, [yuanbaoNew]],
+		]);
+		expect(pickReplaySample(samples, grouped, { platform: "doubao" })?.id).toBe("d-new");
+		expect(pickReplaySample(samples, grouped, { observationId: "d-new" })?.id).toBe("d-new");
 	});
 });

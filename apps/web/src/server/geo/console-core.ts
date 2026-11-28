@@ -1,5 +1,6 @@
 import {
 	assertGeoPermission,
+	GEO_PLATFORMS,
 	type GeoBrandKind,
 	type GeoCitationOwner,
 	type GeoDictionarySnapshot,
@@ -40,6 +41,7 @@ export type ConsoleQuestionCoverageStatus = "MENTIONED" | "COMPETITOR_ONLY" | "N
 export interface ConsoleQuestionCoverage {
 	evaluatedPlatforms: number;
 	mentionedPlatforms: number;
+	mentionedPlatformList: GeoPlatform[];
 	competitorPlatforms: number;
 	status: ConsoleQuestionCoverageStatus;
 }
@@ -137,17 +139,25 @@ export function summarizeQuestionCoverage(rows: readonly ConsoleQuestionCoverage
 	}
 	const evaluatedPlatforms = latestByPlatform.size;
 	if (evaluatedPlatforms === 0) {
-		return { evaluatedPlatforms: 0, mentionedPlatforms: 0, competitorPlatforms: 0, status: "NO_SAMPLE" };
+		return {
+			evaluatedPlatforms: 0,
+			mentionedPlatforms: 0,
+			mentionedPlatformList: [],
+			competitorPlatforms: 0,
+			status: "NO_SAMPLE",
+		};
 	}
-	let mentionedPlatforms = 0;
+	const mentionedPlatformList: GeoPlatform[] = [];
 	let competitorPlatforms = 0;
 	for (const { row } of latestByPlatform.values()) {
-		if (row.brandMentioned) mentionedPlatforms++;
+		if (row.brandMentioned) mentionedPlatformList.push(row.platform);
 		if (row.competitorHits.some((hit) => hit.mentioned)) competitorPlatforms++;
 	}
+	mentionedPlatformList.sort((a, b) => GEO_PLATFORMS.indexOf(a) - GEO_PLATFORMS.indexOf(b));
+	const mentionedPlatforms = mentionedPlatformList.length;
 	const status: ConsoleQuestionCoverageStatus =
 		mentionedPlatforms > 0 ? "MENTIONED" : competitorPlatforms > 0 ? "COMPETITOR_ONLY" : "NOT_MENTIONED";
-	return { evaluatedPlatforms, mentionedPlatforms, competitorPlatforms, status };
+	return { evaluatedPlatforms, mentionedPlatforms, mentionedPlatformList, competitorPlatforms, status };
 }
 
 export function classifyConsoleEvidence(

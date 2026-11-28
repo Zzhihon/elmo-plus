@@ -1,5 +1,5 @@
 import { GEO_PLATFORM_LABELS, type GeoPlatform, type GeoSurfaceMode } from "@workspace/geo-domain";
-import type { ConsoleOutcome } from "@/server/geo/console-core";
+import type { ConsoleOutcome, ConsoleSampleSummary } from "@/server/geo/console-core";
 
 export const SURFACE_MODE_LABELS: Record<GeoSurfaceMode, string> = {
 	LIVE_SURFACE: "真实产品端",
@@ -47,6 +47,30 @@ export function outcomeParts(outcome: ConsoleOutcome, brandName: string): string
 	const words = RECOMMENDATION_WORDS[outcome.recommendation];
 	if (words) parts.push(words);
 	return parts;
+}
+
+/**
+ * Picks which sample to display for a question: an explicit choice always wins; otherwise
+ * land on a platform whose latest answer actually mentioned us before falling back to newest.
+ */
+export function pickReplaySample(
+	samples: readonly ConsoleSampleSummary[],
+	grouped: ReadonlyMap<GeoPlatform, readonly ConsoleSampleSummary[]>,
+	selection: { observationId?: string; platform?: GeoPlatform },
+): ConsoleSampleSummary | undefined {
+	if (selection.observationId) {
+		const exact = samples.find((sample) => sample.id === selection.observationId);
+		if (exact) return exact;
+	}
+	if (selection.platform) {
+		const forPlatform = grouped.get(selection.platform)?.[0];
+		if (forPlatform) return forPlatform;
+	}
+	for (const list of grouped.values()) {
+		const latest = list[0];
+		if (latest?.brandMentioned) return latest;
+	}
+	return samples[0];
 }
 
 export const consoleKeys = {

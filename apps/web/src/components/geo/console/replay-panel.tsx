@@ -15,7 +15,7 @@ import { GeoEmptyState } from "@/components/geo/shell/empty-state";
 import { getReplayAnswerFn, listConsoleQuestionsFn, listReplaySamplesFn } from "@/server/geo/console";
 import type { ConsoleQuestion, ConsoleQuestionCoverage, ConsoleSampleSummary } from "@/server/geo/console-core";
 import { ChatTranscript } from "./chat-transcript";
-import { channelLabel, consoleKeys } from "./labels";
+import { channelLabel, consoleKeys, pickReplaySample } from "./labels";
 
 export type ReplayStatusFilter = "all" | "mentioned" | "missed";
 
@@ -43,13 +43,19 @@ function coverageDotClass(status: ConsoleQuestionCoverage["status"]): string {
 	}
 }
 
-function coverageHint(coverage: ConsoleQuestionCoverage): { text: string; className: string } {
+function coverageHint(coverage: ConsoleQuestionCoverage): { text: string; className: string; title?: string } {
 	switch (coverage.status) {
-		case "MENTIONED":
+		case "MENTIONED": {
+			const names = coverage.mentionedPlatformList.map((platform) => GEO_PLATFORM_LABELS[platform]);
 			return {
 				text: `${coverage.mentionedPlatforms}/${coverage.evaluatedPlatforms} 平台提及`,
 				className: "text-[#03538E]",
+				title:
+					names.length > 0
+						? `最新回答中提及我方品牌的平台：${names.join("、")}（共 ${coverage.evaluatedPlatforms} 个已评测平台）`
+						: undefined,
 			};
+		}
 		case "COMPETITOR_ONLY":
 			return { text: "仅提竞品", className: "text-amber-700" };
 		case "NOT_MENTIONED":
@@ -114,9 +120,24 @@ function QuestionList({
 						<div className="min-w-0 flex-1 space-y-1">
 							<div className="flex items-center justify-between gap-2 text-xs">
 								<span className="truncate text-slate-500">{question.buyerRoleTitle ?? "通用提问"}</span>
-								<span className={cn("shrink-0 font-medium tabular-nums", hint.className)}>{hint.text}</span>
+								<span title={hint.title} className={cn("shrink-0 font-medium tabular-nums", hint.className)}>
+									{hint.text}
+								</span>
 							</div>
 							<span className="line-clamp-2 leading-snug text-slate-900">{question.questionText}</span>
+							{question.coverage.mentionedPlatformList.length > 0 && (
+								<div className="flex flex-wrap items-center gap-1 pt-0.5">
+									<span className="text-[11px] text-slate-400">提及：</span>
+									{question.coverage.mentionedPlatformList.map((platform) => (
+										<span
+											key={platform}
+											className="rounded-sm bg-[#DBEAFE] px-1.5 py-0.5 text-[11px] leading-none font-medium text-[#03538E]"
+										>
+											{GEO_PLATFORM_LABELS[platform]}
+										</span>
+									))}
+								</div>
+							)}
 						</div>
 					</button>
 				);
@@ -242,10 +263,7 @@ function SampleViewer({
 	if (samples.isLoading) return <Skeleton className="h-96 w-full" />;
 	if (samples.error) return <GeoEmptyState title="加载失败" description={samples.error.message} />;
 	const all = samples.data ?? [];
-	const current =
-		all.find((sample) => sample.id === selection.observationId) ??
-		(selection.platform ? grouped.get(selection.platform)?.[0] : undefined) ??
-		all[0];
+	const current = pickReplaySample(all, grouped, selection);
 	if (!current) {
 		return (
 			<GeoEmptyState
@@ -262,27 +280,44 @@ function SampleViewer({
 	return (
 		<>
 			<div className="flex flex-wrap items-center gap-2">
-				{[...grouped.entries()].map(([platform, list]) => (
-					<Button
-						key={platform}
-						size="sm"
-						variant={!selection.compare && current.platform === platform ? "default" : "outline"}
-						onClick={() =>
-							onChange({
-								...selection,
-								promptId,
-								platform,
-								observationId: list[0]?.id,
-								compare: false,
-							})
-						}
-					>
-						{GEO_PLATFORM_LABELS[platform]}
-						<Badge variant="secondary" className="ml-1 tabular-nums">
-							{list.length}
-						</Badge>
-					</Button>
-				))}
+				{[...grouped.entries()].map(([platform, list]) => {
+					const active = !selection.compare && current.platform === platform;
+					const latestMentioned = list[0]?.brandMentioned === true;
+					return (
+						<Button
+							key={platform}
+							size="sm"
+							variant={active ? "default" : "outline"}
+							className={cn(
+								!active && latestMentioned && "border-[#93C5FD] bg-[#EFF6FF]/70 text-[#03538E] hover:bg-[#DBEAFE]/70",
+							)}
+							onClick={() =>
+								onChange({
+									...selection,
+									promptId,
+									platform,
+									observationId: list[0]?.id,
+									compare: false,
+								})
+							}
+						>
+							{GEO_PLATFORM_LABELS[platform]}
+							{latestMentioned && (
+								<span
+									className={cn(
+										"ml-1 rounded-sm px-1 py-0.5 text-[10px] leading-none font-medium",
+										active ? "bg-white/20 text-white" : "bg-[#DBEAFE] text-[#03538E]",
+									)}
+								>
+									提及
+								</span>
+							)}
+							<Badge variant="secondary" className="ml-1 tabular-nums">
+								{list.length}
+							</Badge>
+						</Button>
+					);
+				})}
 				{grouped.size > 1 && (
 					<Button
 						size="sm"
@@ -579,6 +614,7 @@ export function ReplayPanel({
 						onChange({
 							...selection,
 							promptId: next,
+							platform: undefined,
 							observationId: undefined,
 						})
 					}
