@@ -26,8 +26,17 @@ export const CUSTOMER_MODE_TOOLTIPS: Record<GeoSurfaceMode, string> = {
 
 export const METRIC_DEFINITIONS = [
 	{ key: "mentionRate", term: "曝光率", definition: "AI 成功回答的问题里，提到我们品牌的比例" },
-	{ key: "recommendationRate", term: "推荐率", definition: "AI 成功回答的问题里，明确推荐我们的比例" },
-	{ key: "position", term: "平均位次", definition: "提到我们时，我们在回答里是第几个被提到的品牌" },
+	{
+		key: "recommendationRate",
+		term: "推荐率",
+		definition: "AI 成功回答的问题里，经确认明确推荐我们的比例（待复核暂不计入）",
+	},
+	{
+		key: "position",
+		term: "平均位次",
+		definition:
+			"回答给出排序榜单或与其他品牌同场列举时，我们在所有被提及品牌中的平均顺位（含未录入竞品）；孤立提及或无可比排序时不计入",
+	},
 	{ key: "ownCitation", term: "官网被引用", definition: "AI 回答里引用了我们官网页面的比例" },
 ] as const;
 

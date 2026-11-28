@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@workspace/lib/db/db", () => ({ db: {} }));
 
 const { classifyConsoleEvidence, summarizeQuestionCoverage } = await import("../console-core");
+const { outcomeParts } = await import("@/components/geo/console/labels");
 
 const HASH = "a".repeat(64);
 
@@ -237,5 +238,58 @@ describe("classifyConsoleEvidence", () => {
 			contentType: null,
 			externalUrl: null,
 		});
+	});
+});
+
+describe("outcomeParts", () => {
+	it("shows ordered-list rank when available", () => {
+		expect(
+			outcomeParts(
+				{
+					brandMentioned: true,
+					recommendation: "RECOMMENDED",
+					brandRank: 2,
+					brandPosition: 2,
+					brandPositionSource: "ORDERED_LIST",
+					mentionedBrands: [],
+					competitorsMentioned: ["竞品甲"],
+				},
+				"示例电气",
+			),
+		).toEqual(["提到了示例电气", "排第 2 位", "被推荐"]);
+	});
+
+	it("shows total comparable brands when position comes from full-brand mention order", () => {
+		expect(
+			outcomeParts(
+				{
+					brandMentioned: true,
+					recommendation: "MENTIONED_ONLY",
+					brandRank: null,
+					brandPosition: 4,
+					brandPositionSource: "MENTION_ORDER",
+					mentionedBrands: ["施耐德", "ABB", "正泰", "示例电气", "德力西"],
+					competitorsMentioned: [],
+				},
+				"示例电气",
+			),
+		).toEqual(["提到了示例电气", "排第 4 位（共 5 个品牌）", "只是提到，没有推荐"]);
+	});
+
+	it("omits rank when the answer has no comparable brand ordering", () => {
+		expect(
+			outcomeParts(
+				{
+					brandMentioned: true,
+					recommendation: "MENTIONED_ONLY",
+					brandRank: null,
+					brandPosition: null,
+					brandPositionSource: null,
+					mentionedBrands: ["示例电气"],
+					competitorsMentioned: [],
+				},
+				"示例电气",
+			),
+		).toEqual(["提到了示例电气", "只是提到，没有推荐"]);
 	});
 });

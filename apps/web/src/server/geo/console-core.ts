@@ -14,6 +14,8 @@ import {
 import {
 	type AnswerSegment,
 	attributeCitations,
+	type BrandPositionSource,
+	effectiveBrandPosition,
 	evaluateWithRules,
 	findMentionRanges,
 	type MentionRange,
@@ -78,6 +80,7 @@ export interface ConsoleSampleSummary {
 	brandMentioned: boolean | null;
 	recommendation: GeoRecommendation | null;
 	brandRank: number | null;
+	brandPosition: number | null;
 }
 
 export interface ConsoleCitation {
@@ -93,6 +96,9 @@ export interface ConsoleOutcome {
 	brandMentioned: boolean;
 	recommendation: GeoRecommendation;
 	brandRank: number | null;
+	brandPosition: number | null;
+	brandPositionSource: BrandPositionSource | null;
+	mentionedBrands: string[];
 	competitorsMentioned: string[];
 }
 
@@ -265,6 +271,7 @@ export async function listReplaySamples(principal: GeoPrincipal, promptId: strin
 			brandMentioned: geoEvaluations.brandMentioned,
 			recommendation: geoEvaluations.recommendation,
 			brandRank: geoEvaluations.brandRank,
+			signals: geoEvaluations.signals,
 		})
 		.from(o)
 		.leftJoin(geoEvaluations, and(eq(geoEvaluations.observationId, o.id), eq(geoEvaluations.isCurrent, true)))
@@ -278,7 +285,16 @@ export async function listReplaySamples(principal: GeoPrincipal, promptId: strin
 		)
 		.orderBy(desc(o.sampledAt))
 		.limit(100);
-	return rows.map((row) => ({ ...row, sampledAt: row.sampledAt.toISOString() }));
+	return rows.map(({ signals, ...row }) => ({
+		...row,
+		sampledAt: row.sampledAt.toISOString(),
+		brandPosition:
+			effectiveBrandPosition({
+				brandMentioned: row.brandMentioned ?? false,
+				brandRank: row.brandRank,
+				signals,
+			})?.position ?? null,
+	}));
 }
 
 function entityNames(dictionary: GeoDictionarySnapshot): Map<string, { name: string; kind: GeoBrandKind }> {
@@ -315,6 +331,9 @@ export function ruleOutcome(
 		brandMentioned: evaluation.brandMentioned,
 		recommendation: evaluation.recommendation,
 		brandRank: evaluation.brandRank,
+		brandPosition: evaluation.brandRank,
+		brandPositionSource: evaluation.brandRank !== null ? "ORDERED_LIST" : null,
+		mentionedBrands: [],
 		competitorsMentioned: evaluation.competitorHits.filter((hit) => hit.mentioned).map((hit) => hit.name),
 	};
 }
@@ -373,6 +392,7 @@ export async function getReplayAnswer(principal: GeoPrincipal, observationId: st
 				recommendation: geoEvaluations.recommendation,
 				brandRank: geoEvaluations.brandRank,
 				competitorHits: geoEvaluations.competitorHits,
+				signals: geoEvaluations.signals,
 			})
 			.from(geoEvaluations)
 			.where(and(eq(geoEvaluations.observationId, observation.id), eq(geoEvaluations.isCurrent, true))),
@@ -393,11 +413,21 @@ export async function getReplayAnswer(principal: GeoPrincipal, observationId: st
 	]);
 
 	// A reviewed evaluation is the official reading of this answer; the rules only fill in until one exists.
+	const resolvedPosition = evaluation
+		? effectiveBrandPosition({
+				brandMentioned: evaluation.brandMentioned,
+				brandRank: evaluation.brandRank,
+				signals: evaluation.signals,
+			})
+		: null;
 	const outcome: ConsoleOutcome = evaluation
 		? {
 				brandMentioned: evaluation.brandMentioned,
 				recommendation: evaluation.recommendation,
 				brandRank: evaluation.brandRank,
+				brandPosition: resolvedPosition?.position ?? null,
+				brandPositionSource: resolvedPosition?.source ?? null,
+				mentionedBrands: resolvedPosition?.mentionedBrands ?? [],
 				competitorsMentioned: evaluation.competitorHits.filter((hit) => hit.mentioned).map((hit) => hit.name),
 			}
 		: ruleOutcome(answer, dictionary, citationRows);

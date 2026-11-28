@@ -1,6 +1,7 @@
 import {
 	assertGeoPermission,
 	GEO_FINDING_SEVERITIES,
+	type GeoEvaluationSignals,
 	type GeoEvidenceSpan,
 	type GeoFindingSeverity,
 	type GeoPlatform,
@@ -19,6 +20,7 @@ import {
 	type MetricSample,
 	type MetricValue,
 } from "@workspace/geo-reports";
+import { effectiveBrandPosition } from "@workspace/geo-reports/evaluation";
 import { loadMetricData, type PromptSetRef } from "@workspace/geo-reports/queries";
 import { db } from "@workspace/lib/db/db";
 import {
@@ -43,7 +45,6 @@ import {
 	mentionRateByRole,
 	NO_ROLE,
 	type OwnCitation,
-	ownBrandPosition,
 	ownSiteCitation,
 	pickHeadlineCells,
 	type RoleRef,
@@ -77,6 +78,7 @@ export interface DashboardPlatform {
 	mentionRate: MetricValue;
 	mentionChange: number | null;
 	recommendationRate: MetricValue;
+	recommendationsAwaitingReview: number;
 	position: AveragePosition;
 	ownCitation: OwnCitation;
 	competitors: DashboardCompetitorRow[];
@@ -142,11 +144,22 @@ async function ownBrandName(organizationId: string): Promise<string> {
 	return row?.name ?? "我们";
 }
 
-async function spansByObservation(observationIds: readonly string[]): Promise<Map<string, GeoEvidenceSpan[]>> {
-	const spans = new Map<string, GeoEvidenceSpan[]>();
+interface EvaluationExtras {
+	spans: GeoEvidenceSpan[];
+	signals: GeoEvaluationSignals | null;
+}
+
+async function evaluationExtrasByObservation(
+	observationIds: readonly string[],
+): Promise<Map<string, EvaluationExtras>> {
+	const extras = new Map<string, EvaluationExtras>();
 	for (let index = 0; index < observationIds.length; index += 5000) {
 		const rows = await db
-			.select({ observationId: geoEvaluations.observationId, spans: geoEvaluations.evidenceSpans })
+			.select({
+				observationId: geoEvaluations.observationId,
+				spans: geoEvaluations.evidenceSpans,
+				signals: geoEvaluations.signals,
+			})
 			.from(geoEvaluations)
 			.where(
 				and(
@@ -154,9 +167,9 @@ async function spansByObservation(observationIds: readonly string[]): Promise<Ma
 					eq(geoEvaluations.isCurrent, true),
 				),
 			);
-		for (const row of rows) spans.set(row.observationId, row.spans);
+		for (const row of rows) extras.set(row.observationId, { spans: row.spans, signals: row.signals });
 	}
-	return spans;
+	return extras;
 }
 
 async function rolesOfSet(
@@ -232,7 +245,7 @@ function competitorRows(
 
 async function latestConversation(
 	candidates: readonly EvaluatedSample[],
-	spans: Map<string, GeoEvidenceSpan[]>,
+	extras: Map<string, EvaluationExtras>,
 ): Promise<DashboardConversation | null> {
 	const ordered = [...candidates].sort((a, b) => b.sampledAt.localeCompare(a.sampledAt));
 	const pick =
@@ -252,7 +265,7 @@ async function latestConversation(
 		sampledAt: pick.sampledAt,
 		brandMentioned: pick.evaluation.brandMentioned,
 		competitorNames: pick.evaluation.competitorHits.flatMap((hit) => (hit.mentioned && hit.name ? [hit.name] : [])),
-		snippet: answerSnippet(row?.text ?? "", spans.get(pick.observationId) ?? []),
+		snippet: answerSnippet(row?.text ?? "", extras.get(pick.observationId)?.spans ?? []),
 	};
 }
 
@@ -307,8 +320,8 @@ export async function getDashboard(principal: GeoPrincipal): Promise<DashboardDa
 	const currentSamples = data.samples.filter((sample) => sample.sampledAt >= currentStart);
 	const evaluatedByCell = new Map(headline.map((cell) => [cell.platform, evaluatedOf(currentSamples, cell)]));
 	const allEvaluated = [...evaluatedByCell.values()].flat();
-	const [spans, roles] = await Promise.all([
-		spansByObservation(allEvaluated.map((sample) => sample.observationId)),
+	const [extras, roles] = await Promise.all([
+		evaluationExtrasByObservation(allEvaluated.map((sample) => sample.observationId)),
 		rolesOfSet(organizationId, promptSet.id),
 	]);
 
@@ -326,10 +339,16 @@ export async function getDashboard(principal: GeoPrincipal): Promise<DashboardDa
 			mentionRate: cell.mentionRate,
 			mentionChange: rateChange(cell.mentionRate, before?.mentionRate),
 			recommendationRate: cell.recommendationRate,
+			recommendationsAwaitingReview: cell.recommendationsAwaitingReview,
 			position: averagePosition(
-				evaluated
-					.filter((sample) => sample.evaluation.brandMentioned)
-					.map((sample) => ownBrandPosition(spans.get(sample.observationId) ?? [])),
+				evaluated.map(
+					(sample) =>
+						effectiveBrandPosition({
+							brandMentioned: sample.evaluation.brandMentioned,
+							brandRank: sample.evaluation.brandRank,
+							signals: extras.get(sample.observationId)?.signals ?? null,
+						})?.position ?? null,
+				),
 			),
 			ownCitation: ownSiteCitation(evaluated),
 			competitors: competitorRows(cell, evaluated, data.competitors, ownName),
@@ -369,7 +388,7 @@ export async function getDashboard(principal: GeoPrincipal): Promise<DashboardDa
 				},
 			})),
 		})),
-		conversation: await latestConversation(allEvaluated, spans),
+		conversation: await latestConversation(allEvaluated, extras),
 	};
 }
 

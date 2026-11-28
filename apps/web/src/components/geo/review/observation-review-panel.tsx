@@ -7,8 +7,8 @@ import {
 	GEO_RECOMMENDATION_LABELS,
 	GEO_REVIEW_REASON_LABELS,
 	type GeoEvidenceSpanKind,
-	type GeoLlmSignals,
 } from "@workspace/geo-domain";
+import { effectiveBrandPosition, isLlmEvaluationSignals } from "@workspace/geo-reports/evaluation";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Skeleton } from "@workspace/ui/components/skeleton";
@@ -43,18 +43,30 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 	);
 }
 
-function isModelSignals(value: unknown): value is GeoLlmSignals {
-	return typeof value === "object" && value !== null && "recommendation" in value;
-}
-
 function rankText(evaluation: ReviewEvaluation): string {
-	if (!evaluation.hasOrderedList) return "无可判定排序";
-	return evaluation.brandRank ? `第 ${evaluation.brandRank} 位` : "清单中未出现";
+	if (evaluation.hasOrderedList) {
+		return evaluation.brandRank ? `第 ${evaluation.brandRank} 位` : "清单中未出现";
+	}
+	const resolved = effectiveBrandPosition({
+		brandMentioned: evaluation.brandMentioned,
+		brandRank: evaluation.brandRank,
+		signals: evaluation.signals,
+	});
+	if (resolved?.source === "MENTION_ORDER") {
+		return resolved.totalBrands
+			? `第 ${resolved.position} 位（共 ${resolved.totalBrands} 个品牌）`
+			: `第 ${resolved.position} 位`;
+	}
+	return "无可判定排序";
 }
 
 function ModelLine({ llm }: { llm: unknown }) {
 	if (!llm) return <div className="text-muted-foreground">未调用模型（组织未批准或未启用），结论仅来自规则。</div>;
-	if (!isModelSignals(llm)) return <div className="text-muted-foreground">模型调用失败，结论仅来自规则。</div>;
+	if (!isLlmEvaluationSignals(llm)) return <div className="text-muted-foreground">模型调用失败，结论仅来自规则。</div>;
+	const positionNote =
+		llm.brandPosition && llm.mentionedBrands && llm.mentionedBrands.length >= 2
+			? `，全品牌顺位第 ${llm.brandPosition}/${llm.mentionedBrands.length} 位`
+			: "";
 	const quote = llm.evidenceQuote
 		? llm.quoteFound
 			? `，引用原文“${llm.evidenceQuote}”`
@@ -62,7 +74,8 @@ function ModelLine({ llm }: { llm: unknown }) {
 		: "";
 	return (
 		<div>
-			模型判断：{GEO_RECOMMENDATION_LABELS[llm.recommendation]}（置信度 {llm.confidence.toFixed(2)}）{quote}
+			模型判断：{GEO_RECOMMENDATION_LABELS[llm.recommendation]}（置信度 {llm.confidence.toFixed(2)}）{positionNote}
+			{quote}
 			<span className="text-xs text-muted-foreground">（模型判断只用于发现分歧，不直接决定结论）</span>
 		</div>
 	);
@@ -125,6 +138,8 @@ function competitorText(evaluation: ReviewEvaluation): string {
 
 function CurrentEvaluation({ evaluation }: { evaluation: ReviewEvaluation }) {
 	const competitors = competitorText(evaluation);
+	const llm = isLlmEvaluationSignals(evaluation.signals?.llm) ? evaluation.signals.llm : null;
+	const mentionedBrands = llm?.mentionedBrands ?? [];
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -149,6 +164,7 @@ function CurrentEvaluation({ evaluation }: { evaluation: ReviewEvaluation }) {
 			)}
 			{evaluation.signals && <Signals signals={evaluation.signals} />}
 			<EvidenceSpans evaluation={evaluation} />
+			{mentionedBrands.length > 0 && <Field label="回答提及的全部品牌（按顺位）">{mentionedBrands.join(" → ")}</Field>}
 			{competitors && <Field label="竞品">{competitors}</Field>}
 			{evaluation.citationAttribution.length > 0 && (
 				<Field label="引用归属">

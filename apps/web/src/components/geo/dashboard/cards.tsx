@@ -103,11 +103,13 @@ function SmallFigure({
 	tooltip,
 	value,
 	hint,
+	hintTone = "muted",
 }: {
 	label: string;
 	tooltip: string;
 	value: string;
 	hint?: string;
+	hintTone?: "muted" | "warning";
 }) {
 	return (
 		<div className="flex flex-col gap-0.5">
@@ -125,14 +127,30 @@ function SmallFigure({
 				</TooltipContent>
 			</Tooltip>
 			<span className="text-base font-semibold tabular-nums text-slate-900">{value}</span>
-			{hint && <span className="text-[11px] text-slate-400">{hint}</span>}
+			{hint && (
+				<span className={cn("text-[11px]", hintTone === "warning" ? "font-medium text-amber-700" : "text-slate-400")}>
+					{hint}
+				</span>
+			)}
 		</div>
 	);
+}
+
+function positionHint(platform: DashboardPlatform): { text: string; tone: "muted" | "warning" } | null {
+	const { position, mentionRate } = platform;
+	if (position.average === null) {
+		return mentionRate.status === "OK" && mentionRate.numerator > 0 ? { text: "无可比排序", tone: "muted" } : null;
+	}
+	if (position.lowSample) {
+		return { text: `仅 ${position.answers} 条，仅供参考`, tone: "warning" };
+	}
+	return { text: `基于 ${position.answers} 条回答`, tone: "muted" };
 }
 
 function PlatformTile({ platform }: { platform: DashboardPlatform }) {
 	const organization = useGeoOrganization();
 	const mention = platform.mentionRate;
+	const posHint = positionHint(platform);
 	return (
 		<Link
 			to="/app/org/$org/geo/console"
@@ -168,13 +186,20 @@ function PlatformTile({ platform }: { platform: DashboardPlatform }) {
 			<div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
 				<SmallFigure
 					label="推荐率"
-					tooltip="AI 成功回答的问题里，明确推荐我们的比例"
+					tooltip="AI 成功回答的问题里，经确认明确推荐我们的比例（待复核的推荐暂不计入）"
 					value={percent(platform.recommendationRate)}
+					hint={
+						platform.recommendationsAwaitingReview > 0
+							? `${platform.recommendationsAwaitingReview} 条待复核`
+							: undefined
+					}
 				/>
 				<SmallFigure
 					label="平均位次"
-					tooltip="提到我们时，我们在回答里是第几个被提到的品牌"
+					tooltip="回答给出排序榜单或将我们与其他品牌同场列举时，我们在所有被提及品牌中的平均顺位（含未录入竞品）；孤立提及或无可比排序时不计入"
 					value={platform.position.average === null ? "—" : `第 ${platform.position.average} 位`}
+					hint={posHint?.text}
+					hintTone={posHint?.tone}
 				/>
 				<SmallFigure
 					label="官网被引用"

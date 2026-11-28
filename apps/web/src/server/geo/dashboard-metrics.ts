@@ -53,40 +53,21 @@ export function rateChange(current: MetricValue, previous: MetricValue | undefin
 	return Math.round((current.rate - previous.rate) * 1000) / 10;
 }
 
-/**
- * Where we stand among the brands an answer names, counted by first appearance: 1 when
- * we are named before any competitor. Null when the answer never names us.
- */
-export function ownBrandPosition(
-	spans: readonly Pick<GeoEvidenceSpan, "kind" | "start" | "entityId" | "text">[],
-): number | null {
-	const firstSeen = new Map<string, number>();
-	for (const span of spans) {
-		let key: string;
-		if (span.kind === "BRAND") key = "own";
-		else if (span.kind === "COMPETITOR") key = `competitor:${span.entityId ?? span.text.trim().toLowerCase()}`;
-		else continue;
-		const seen = firstSeen.get(key);
-		if (seen === undefined || span.start < seen) firstSeen.set(key, span.start);
-	}
-	const own = firstSeen.get("own");
-	if (own === undefined) return null;
-	let before = 0;
-	for (const [key, start] of firstSeen) if (key !== "own" && start < own) before++;
-	return before + 1;
-}
+export const MIN_POSITION_ANSWERS = 3;
 
 export interface AveragePosition {
 	average: number | null;
 	answers: number;
+	lowSample: boolean;
 }
 
 export function averagePosition(positions: readonly (number | null)[]): AveragePosition {
 	const known = positions.filter((position): position is number => position !== null);
-	if (known.length === 0) return { average: null, answers: 0 };
+	if (known.length === 0) return { average: null, answers: 0, lowSample: false };
 	return {
 		average: Math.round((known.reduce((sum, position) => sum + position, 0) / known.length) * 10) / 10,
 		answers: known.length,
+		lowSample: known.length < MIN_POSITION_ANSWERS,
 	};
 }
 

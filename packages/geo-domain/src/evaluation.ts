@@ -111,6 +111,8 @@ export interface GeoLlmSignals {
 	recommendation: GeoRecommendation;
 	hasOrderedList: boolean;
 	brandRank: number | null;
+	mentionedBrands?: string[];
+	brandPosition?: number | null;
 	confidence: number;
 	evidenceQuote: string | null;
 	quoteFound: boolean;

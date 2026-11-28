@@ -11,6 +11,7 @@ import {
 	buildSemanticPrompt,
 	evaluateWithRules,
 	finalizeEvaluation,
+	groundMentionedBrands,
 	type LlmOutcome,
 	locateQuote,
 	semanticJudgementSchema,
@@ -121,12 +122,21 @@ async function askModel(
 			semanticJudgementSchema,
 		);
 		const judgement = result.object;
+		const grounded = groundMentionedBrands({
+			answer,
+			dictionary,
+			rawBrands: judgement.mentionedBrands,
+			rawBrandPosition: judgement.brandPosition,
+			brandMentioned: judgement.brandMentioned,
+		});
 		const signals: GeoLlmSignals = {
 			model: result.modelVersion ?? null,
 			brandMentioned: judgement.brandMentioned,
 			recommendation: judgement.recommendation,
 			hasOrderedList: judgement.hasOrderedList,
 			brandRank: judgement.brandRank,
+			mentionedBrands: grounded.mentionedBrands,
+			brandPosition: grounded.brandPosition,
 			confidence: judgement.confidence,
 			evidenceQuote: judgement.evidenceQuote,
 			quoteFound: locateQuote(answer, judgement.evidenceQuote),

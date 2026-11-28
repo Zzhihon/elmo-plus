@@ -2,6 +2,7 @@ import type { GeoDictionarySnapshot } from "@workspace/geo-domain";
 import { describe, expect, it } from "vitest";
 import { dictionaryTerms, findAliasHits } from "./alias-match";
 import { evaluateWithRules, finalizeEvaluation } from "./evaluate";
+import { buildSemanticPrompt, semanticJudgementSchema } from "./llm-prompt";
 
 const entity = {
 	legalName: null,
@@ -177,5 +178,30 @@ describe("review routing", () => {
 		expect(rules.citationAttribution).toEqual([
 			expect.objectContaining({ owner: "OWN", entityId: "own", host: "news.example-electric.test" }),
 		]);
+	});
+
+	it("asks the semantic model for all mentioned brands in order and validates them in the schema", () => {
+		const prompt = buildSemanticPrompt({
+			question: "高压开关柜厂家推荐",
+			answer: "主流品牌有施耐德、ABB、示例电气。",
+			dictionary,
+		});
+		expect(prompt).toContain("mentionedBrands");
+		expect(prompt).toContain("brandPosition");
+		expect(
+			semanticJudgementSchema.parse({
+				brandMentioned: true,
+				recommendation: "RECOMMENDED",
+				hasOrderedList: false,
+				brandRank: null,
+				mentionedBrands: ["施耐德", "ABB", "示例电气"],
+				brandPosition: 3,
+				evidenceQuote: "主流品牌有施耐德、ABB、示例电气。",
+				confidence: 0.9,
+			}),
+		).toMatchObject({
+			mentionedBrands: ["施耐德", "ABB", "示例电气"],
+			brandPosition: 3,
+		});
 	});
 });

@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_DASHBOARD_LAYOUT, moveDashboardCard, normalizeDashboardLayout } from "../dashboard-layout";
 import {
 	answerSnippet,
+	averagePosition,
 	buildDashboardSummary,
 	CUSTOMER_MODE_LABELS,
 	chinaWeekStart,
-	ownBrandPosition,
+	MIN_POSITION_ANSWERS,
 	pickHeadlineCells,
 	rateChange,
 	shareOfVoice,
@@ -84,21 +85,30 @@ describe("headline platform figures", () => {
 	});
 });
 
-describe("our position among the brands an answer names", () => {
-	it("counts each brand once, by where it is first named", () => {
-		expect(
-			ownBrandPosition([
-				{ kind: "COMPETITOR", start: 5, entityId: "c1", text: "甲" },
-				{ kind: "COMPETITOR", start: 40, entityId: "c1", text: "甲" },
-				{ kind: "BRAND", start: 60, text: "我们" },
-				{ kind: "COMPETITOR", start: 80, entityId: "c2", text: "乙" },
-				{ kind: "RANK", start: 1, text: "1." },
-			]),
-		).toBe(2);
+describe("average position across comparable answers", () => {
+	it("returns null when no answer has a comparable brand position", () => {
+		expect(averagePosition([null, null])).toEqual({ average: null, answers: 0, lowSample: false });
 	});
 
-	it("is unknown when we are not named", () => {
-		expect(ownBrandPosition([{ kind: "COMPETITOR", start: 0, entityId: "c1", text: "甲" }])).toBeNull();
+	it("flags positions backed by fewer than the minimum sample count as low-sample", () => {
+		expect(averagePosition([1, null, null])).toEqual({
+			average: 1,
+			answers: 1,
+			lowSample: 1 < MIN_POSITION_ANSWERS,
+		});
+		expect(averagePosition([2, 4, null])).toEqual({
+			average: 3,
+			answers: 2,
+			lowSample: 2 < MIN_POSITION_ANSWERS,
+		});
+	});
+
+	it("clears low-sample once enough ranked answers exist and rounds to one decimal", () => {
+		expect(averagePosition([1, 2, 4, null])).toEqual({
+			average: 2.3,
+			answers: 3,
+			lowSample: false,
+		});
 	});
 });
 

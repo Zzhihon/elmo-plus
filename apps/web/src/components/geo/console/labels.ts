@@ -36,7 +36,14 @@ export function outcomeParts(outcome: ConsoleOutcome, brandName: string): string
 		];
 	}
 	const parts = [`提到了${brandName}`];
-	if (outcome.brandRank !== null) parts.push(`排第 ${outcome.brandRank} 位`);
+	const position = outcome.brandPosition ?? outcome.brandRank;
+	if (position !== null) {
+		parts.push(
+			outcome.brandPositionSource === "MENTION_ORDER" && outcome.mentionedBrands.length >= 2
+				? `排第 ${position} 位（共 ${outcome.mentionedBrands.length} 个品牌）`
+				: `排第 ${position} 位`,
+		);
+	}
 	const words = RECOMMENDATION_WORDS[outcome.recommendation];
 	if (words) parts.push(words);
 	return parts;
